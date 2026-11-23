@@ -148,7 +148,9 @@ export class HttpSessionClient implements OpenContinueClient {
 
   constructor(options: ClientOptions) {
     this.baseUrl = normalizeBaseUrl(options.baseUrl)
-    this.fetchImpl = options.fetch ?? fetch
+    // Web IDL fetch must keep its global receiver; calling a stored reference
+    // as an object method throws "Illegal invocation" in browsers.
+    this.fetchImpl = options.fetch ?? fetch.bind(globalThis)
     this.reconnectDelayMs = Math.max(10, options.reconnectDelayMs ?? 500)
     this.token = options.token
     this.onEventProblem = options.onEventProblem
