@@ -201,7 +201,12 @@ describe("HttpSessionClient", () => {
 
   it("replays and reconnects SSE without duplicate events", async () => {
     const { baseUrl, eventConnections } = await fixture()
-    const client = new HttpSessionClient({ baseUrl, reconnectDelayMs: 10 })
+    const states: string[] = []
+    const client = new HttpSessionClient({
+      baseUrl,
+      reconnectDelayMs: 10,
+      onConnectionState: (state) => states.push(state),
+    })
     const received: number[] = []
 
     const done = new Promise<void>((resolve, reject) => {
@@ -223,6 +228,9 @@ describe("HttpSessionClient", () => {
     await done
     expect(received).toEqual([0, 1])
     expect(eventConnections()).toBeGreaterThanOrEqual(2)
+    expect(states).toContain("connecting")
+    expect(states).toContain("connected")
+    expect(states).toContain("reconnecting")
     client.close()
   })
 

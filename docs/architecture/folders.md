@@ -13,6 +13,8 @@ apps/cli ──> packages/tui ──> packages/client ──> packages/protocol
                               ├──> packages/providers
                               └──> packages/tools
 
+apps/web ──> packages/client ──> packages/protocol
+
 packages/config is a leaf used by clients and the runtime.
 packages/protocol is a leaf used by core, server, and client.
 ```
@@ -25,6 +27,7 @@ Apps can compose packages. Packages never import apps. The boundary test enforce
 |---|---|---|---|---|---|
 | `apps/cli` | User-facing command entrypoint | command parsing, checks command composition, imports, setup | `opencontinue` / `onc` binary | all packages, `apps/server`, `packages/tui` | domain logic that another client needs |
 | `apps/server` | HTTP/SSE adapter over the runtime | routes, SSE, auth of local requests, server lifecycle | `startServer`, `createApp`, `closeServer` | config, core, protocol, providers, runtime, tools | CLI or TUI imports |
+| `apps/web` | Minimal browser client over the same API | token gate, session list, live transcript, connection state | Vite app only | client, protocol, React | core, runtime, server, tools, providers, TUI imports |
 
 `apps/cli` is an entrypoint, not a library. If a feature is useful to the web or desktop client, it belongs in a package.
 
@@ -57,7 +60,7 @@ Apps can compose packages. Packages never import apps. The boundary test enforce
 These are deliberate next steps, not accidents:
 
 1. **Checks live in `apps/cli`.** When checks need a web or CI UI, extract `packages/checks` with the worktree/patch domain.
-2. **No web or desktop app yet.** When added, they are `apps/web` and `apps/desktop`, composed from `packages/client` and shared UI packages.
+2. **No desktop app yet.** `apps/web` is a read-only viewer; a desktop client is still `apps/desktop`, composed from `packages/client` and shared UI packages.
 3. **No generated SDK yet.** `packages/protocol` is the source; generated bindings come after the hand-written client contract stabilizes.
 
 Remote clients use `GET /v1/workspace/files` for `@file` completion against the server workspace; local clients scan in-process.

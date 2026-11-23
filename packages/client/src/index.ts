@@ -17,6 +17,12 @@ export type ClientEventProblem = {
   data: string
 }
 
+export type ClientConnectionState =
+  | "connecting"
+  | "connected"
+  | "reconnecting"
+  | "closed"
+
 export type ClientOptions = {
   baseUrl: string
   fetch?: FetchLike
@@ -25,6 +31,8 @@ export type ClientOptions = {
   token?: string
   /** Receives malformed SSE frames without interrupting the subscription. */
   onEventProblem?: (problem: ClientEventProblem) => void
+  /** Reports the stream lifecycle for connection chrome. */
+  onConnectionState?: (state: ClientConnectionState) => void
 }
 
 export type SessionEventListener = (event: SessionEvent) => void
@@ -131,6 +139,9 @@ export class HttpSessionClient implements OpenContinueClient {
   private readonly onEventProblem:
     | ((problem: ClientEventProblem) => void)
     | undefined
+  private readonly onConnectionState:
+    | ((state: ClientConnectionState) => void)
+    | undefined
   private readonly closeController = new AbortController()
   private readonly subscriptions = new Set<AbortController>()
   private closed = false
@@ -141,6 +152,7 @@ export class HttpSessionClient implements OpenContinueClient {
     this.reconnectDelayMs = Math.max(10, options.reconnectDelayMs ?? 500)
     this.token = options.token
     this.onEventProblem = options.onEventProblem
+    this.onConnectionState = options.onConnectionState
   }
 
   async health(sessionId?: string): Promise<{
@@ -277,6 +289,7 @@ export class HttpSessionClient implements OpenContinueClient {
       subscriptionClosed = true
       controller.abort()
       this.subscriptions.delete(controller)
+      this.onConnectionState?.("closed")
     }
 
     void this.runSubscription(
@@ -298,6 +311,7 @@ export class HttpSessionClient implements OpenContinueClient {
     this.closeController.abort()
     for (const controller of this.subscriptions) controller.abort()
     this.subscriptions.clear()
+    this.onConnectionState?.("closed")
   }
 
   private authHeaders(): Record<string, string> {
@@ -332,8 +346,10 @@ export class HttpSessionClient implements OpenContinueClient {
   ): Promise<void> {
     let lastSeq = after
     let connected = false
+    let attempt = 0
 
     while (!this.closed && !signal.aborted && !isClosed()) {
+      this.onConnectionState?.(attempt === 0 ? "connecting" : "reconnecting")
       try {
         const response = await this.fetchImpl(
           `${this.baseUrl}/v1/sessions/${encodeURIComponent(sessionId)}/events?after=${lastSeq}`,
@@ -351,6 +367,7 @@ export class HttpSessionClient implements OpenContinueClient {
         }
 
         connected = true
+        this.onConnectionState?.("connected")
         resolveReady()
 
         const reader = response.body.getReader()
@@ -410,6 +427,7 @@ export class HttpSessionClient implements OpenContinueClient {
       }
 
       if (this.closed || signal.aborted || isClosed()) return
+      attempt++
       await sleep(this.reconnectDelayMs, signal)
     }
   }

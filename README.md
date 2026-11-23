@@ -69,11 +69,12 @@ opencontinue --url http://127.0.0.1:8787 --token <token>   # attach to a server
 opencontinue --plan -p "review"
 opencontinue check --base main
 opencontinue serve --port 8787
+npm run dev:web                             # browser viewer at :5173
 ```
 
 Flags: `--auto`, `--plan`, `--readonly` (alias for `--plan`), `--fullscreen`, `--resume <id>`, `--url <url>`, `--token <token>`, `--port <port>`.
 
-`serve` prints a bearer token; every HTTP request must send it. Set `OPENCONTINUE_SERVER_TOKEN` to use a fixed token. CORS is denied unless an exact origin is passed to the server options.
+`serve` prints a bearer token; every HTTP request must send it. Set `OPENCONTINUE_SERVER_TOKEN` to use a fixed token. CORS is denied unless an exact origin is passed to the server options. The web viewer uses the same token; paste it into the browser once per tab.
 
 Sessions persist in `.opencontinue/sessions/sessions.db` (WAL). Set `OPENCONTINUE_DB` to override. Interrupted runs are marked failed on the next start.
 

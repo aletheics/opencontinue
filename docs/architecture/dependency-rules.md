@@ -15,7 +15,8 @@ The boundary is enforced by [`scripts/validate-boundaries.test.ts`](../../script
 | `tools` | `providers` | core runtime, clients |
 | `runtime` | `protocol`, `core`, `providers`, `tools` | server, CLI, TUI |
 | `tui` | `client`, `local-client`, `config`, `core`, `protocol`, `providers`, `tools` | server, CLI |
-| `server` | `config`, `core`, `protocol`, `providers`, `runtime`, `tools` | CLI, TUI |
+| `server` | `config`, `core`, `protocol`, `providers`, `runtime`, `tools` | CLI, TUI, web |
+| `web` | `client`, `protocol` | core, runtime, providers, tools, server, TUI, CLI |
 | `cli` | any package, `packages/local-client`, and `apps/server` | none (entrypoint) |
 
 ## Why these directions
@@ -27,6 +28,7 @@ The boundary is enforced by [`scripts/validate-boundaries.test.ts`](../../script
 - `providers` and `tools` are capabilities. They do not know about sessions or the agent loop.
 - `runtime` composes core, providers, and tools. It does not know how it is transported.
 - `server` is an adapter. It may use the runtime but not a client.
+- `web` is a client. It uses `client` + `protocol` only and runs in the browser; it cannot import Node packages or the runtime.
 - `tui` is a client. It uses `client` and `local-client`; it does not call `runAgent` or own a permission gate.
 - `cli` is an entrypoint. It composes everything but owns no reusable domain logic.
 
@@ -51,4 +53,4 @@ apps/cli ──> packages/tui ──> packages/client ──> protocol
     └──> apps/server ──> packages/runtime
 ```
 
-The TUI consumes `OpenContinueClient`, using `LocalSessionClient` by default and `HttpSessionClient` with `--url`. Both implement `workspaceFiles`, so `@file` completion follows the active transport. Next, `apps/web` and `apps/desktop` use the HTTP client directly. Cross-client continuity is now a protocol feature instead of a per-client implementation.
+The TUI consumes `OpenContinueClient`, using `LocalSessionClient` by default and `HttpSessionClient` with `--url`. Both implement `workspaceFiles`, so `@file` completion follows the active transport. `apps/web` consumes the same HTTP client in the browser; an `apps/desktop` client would do the same. Cross-client continuity is now a protocol feature instead of a per-client implementation.

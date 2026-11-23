@@ -115,8 +115,8 @@ Rules:
 - [x] Client/server e2e: real server + client + echo provider creates, streams, and lists a session; abort is covered over both transports.
 - [x] `opencontinue doctor`: Node, workspace, git, config, auth, provider, sessions, optional server/network checks.
 - [x] TUI uses the client contract through `LocalSessionClient`, with `--url` selecting `HttpSessionClient`.
-- [ ] Minimal web client over the same SSE stream.
-- Out of scope: full IDE features.
+- [x] Minimal web client (`apps/web`): token gate, session list, live SSE transcript, reconnect/replay, read-only.
+- Out of scope: full IDE features, composer/permission interaction in the web client (Web 2).
 
 ## 5. Updating this blueprint
 

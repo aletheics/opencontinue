@@ -24,6 +24,7 @@ const RULES: Record<string, ReadonlySet<string>> = {
   runtime: new Set(["protocol", "core", "providers", "tools"]),
   tui: new Set(["client", "local-client", "config", "core", "protocol", "providers", "tools"]),
   server: new Set(["config", "core", "protocol", "providers", "runtime", "tools"]),
+  web: new Set(["client", "protocol"]),
   cli: new Set([
     "client",
     "local-client",
@@ -49,6 +50,7 @@ const SOURCES: Array<{ name: string; dir: string }> = [
   { name: "runtime", dir: "packages/runtime/src" },
   { name: "tui", dir: "packages/tui/src" },
   { name: "server", dir: "apps/server/src" },
+  { name: "web", dir: "apps/web/src" },
   { name: "cli", dir: "apps/cli/src" },
 ]
 
