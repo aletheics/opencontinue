@@ -64,8 +64,12 @@ export function headerInfo(
   provider: string,
   width: number,
 ): string {
+  const effortPhrase = effort
+    ? `with ${effort.toLowerCase()} effort`
+    : undefined
+  const primary = effortPhrase ? `${model} ${effortPhrase}` : model
   const candidates: Array<Array<string | undefined>> = [
-    [model, effort, provider],
+    [primary, provider],
     [model, provider],
     [model],
   ]
@@ -104,15 +108,16 @@ export function headerLines(options: {
     title.push({ text: `  ${version}`, color: theme.textMuted, dim: true })
   }
 
+  const detailWidth = Math.max(1, width - 2)
   return [
     { text: title.map((span) => span.text).join(""), spans: title },
     { text: " ", dim: true },
     {
-      text: headerInfo(options.model, options.effort, options.provider, width),
+      text: `  ${headerInfo(options.model, options.effort, options.provider, detailWidth)}`,
       color: theme.textSecondary,
     },
     {
-      text: truncatePathMiddle(options.workspace, width),
+      text: `  ${truncatePathMiddle(options.workspace, detailWidth)}`,
       color: theme.textMuted,
     },
   ]

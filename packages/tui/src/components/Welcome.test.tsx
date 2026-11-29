@@ -30,8 +30,8 @@ describe("Welcome", () => {
       expect(lines).toEqual([
         "◈ OpenContinue  v0.0.1",
         "",
-        "deepseek-flash[1M] · High · DeepSeek",
-        "D:\\soft\\vscodefiles\\opencontinue",
+        "  deepseek-flash[1M] with high effort · DeepSeek",
+        "  D:\\soft\\vscodefiles\\opencontinue",
       ])
       for (const line of lines) {
         expect(textWidth(line)).toBeLessThanOrEqual(columns)
@@ -41,10 +41,10 @@ describe("Welcome", () => {
   })
 
   it("drops effort and provider on a narrow terminal", () => {
-    const view = renderAt(30)
+    const view = renderAt(32)
     const lines = plain(view.lastFrame()).split("\n")
 
-    expect(lines[2]).toBe("deepseek-flash[1M] · DeepSeek")
+    expect(lines[2]).toBe("  deepseek-flash[1M] · DeepSeek")
     expect(lines).not.toContain("The open continuum")
     view.unmount()
   })

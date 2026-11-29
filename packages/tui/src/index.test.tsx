@@ -992,7 +992,7 @@ describe("TUI", () => {
       )
       expect(output(frames)).toContain("Bash(echo shell-hi)")
       await vi.waitFor(
-        () => expect(output(frames)).toContain("Completed in"),
+        () => expect(output(frames)).toContain("Worked for"),
         { timeout: 5000 },
       )
     } finally {
@@ -1157,7 +1157,7 @@ describe("TUI", () => {
       await vi.waitFor(() => expect(output(frames)).toContain("command failed"), {
         timeout: 5000,
       })
-      await vi.waitFor(() => expect(output(frames)).toContain("Completed in"), {
+      await vi.waitFor(() => expect(output(frames)).toContain("Worked for"), {
         timeout: 5000,
       })
       expect(output(frames)).toContain("Exit code 3")
@@ -1194,7 +1194,7 @@ describe("TUI", () => {
         { timeout: 5000 },
       )
       await vi.waitFor(
-        () => expect(output(frames)).toContain("Completed in"),
+        () => expect(output(frames)).toContain("Worked for"),
         { timeout: 5000 },
       )
       expect(output(frames)).toContain("Bash(echo hi)")
@@ -1550,7 +1550,7 @@ describe("TUI", () => {
       await vi.waitFor(() => expect(output(frames)).toContain("line 29"), {
         timeout: 5000,
       })
-      await vi.waitFor(() => expect(output(frames)).toContain("Completed in"), {
+      await vi.waitFor(() => expect(output(frames)).toContain("Worked for"), {
         timeout: 5000,
       })
       expect(lastFrame()).toContain("line 29")
@@ -1595,7 +1595,7 @@ describe("TUI", () => {
       await vi.waitFor(() => expect(output(frames)).toContain("slow done"), {
         timeout: 5000,
       })
-      await vi.waitFor(() => expect(output(frames)).toContain("Completed in"), {
+      await vi.waitFor(() => expect(output(frames)).toContain("Worked for"), {
         timeout: 5000,
       })
       expect(output(frames)).not.toContain("Failed")
@@ -1719,7 +1719,9 @@ describe("TUI", () => {
     try {
       await ready(second.lastFrame)
       await vi.waitFor(() =>
-        expect(second.lastFrame()).toContain("gpt-6.2 · Low · OpenAI (GPT)"),
+        expect(second.lastFrame()).toContain(
+          "gpt-6.2 with low effort · OpenAI (GPT)",
+        ),
       )
     } finally {
       second.unmount()
@@ -1747,13 +1749,13 @@ describe("TUI", () => {
       await vi.waitFor(() => expect(lastFrame()).toContain("● line 0"), {
         timeout: 5000,
       })
-      expect(output(frames)).not.toContain("Completed in")
+      expect(output(frames)).not.toContain("Worked for")
       expect(lastFrame()).not.toContain("● line 1")
 
       await vi.waitFor(() => expect(output(frames)).toContain("line 29"), {
         timeout: 5000,
       })
-      await vi.waitFor(() => expect(output(frames)).toContain("Completed in"), {
+      await vi.waitFor(() => expect(output(frames)).toContain("Worked for"), {
         timeout: 5000,
       })
     } finally {
@@ -1813,7 +1815,7 @@ describe("TUI", () => {
       }
 
       await vi.waitFor(() => {
-        const count = output(frames).match(/Completed in/g)?.length ?? 0
+        const count = output(frames).match(/Worked for/g)?.length ?? 0
         expect(count).toBeGreaterThanOrEqual(2)
       })
 

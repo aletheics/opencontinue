@@ -7,7 +7,9 @@ describe("header helpers", () => {
   it("orders model, effort, and provider", () => {
     const model = "deepseek-flash[1M]"
 
-    expect(headerInfo(model, "High", "DeepSeek", 120)).toBe("deepseek-flash[1M] · High · DeepSeek")
+    expect(headerInfo(model, "High", "DeepSeek", 120)).toBe(
+      "deepseek-flash[1M] with high effort · DeepSeek",
+    )
     expect(headerInfo(model, "High", "DeepSeek", 30)).toBe("deepseek-flash[1M] · DeepSeek")
     expect(headerInfo(model, "High", "DeepSeek", 18)).toBe(model)
     expect(headerInfo(model, "High", "DeepSeek", 12)).toBe("deepseek-fl…")
@@ -57,8 +59,8 @@ describe("header helpers", () => {
       expect(lines.map((line) => line.text)).toEqual([
         "◈ OpenContinue  v0.0.1",
         " ",
-        "deepseek-flash[1M] · High · DeepSeek",
-        "D:\\soft\\vscodefiles\\opencontinue",
+        "  deepseek-flash[1M] with high effort · DeepSeek",
+        "  D:\\soft\\vscodefiles\\opencontinue",
       ])
       for (const line of lines) expect(textWidth(line.text)).toBeLessThanOrEqual(columns)
     }
@@ -71,10 +73,10 @@ describe("header helpers", () => {
       effort: "High",
       provider: "DeepSeek",
       workspace: "/work/opencontinue",
-      columns: 30,
+      columns: 32,
     })
 
-    expect(lines[2]?.text).toBe("deepseek-flash[1M] · DeepSeek")
+    expect(lines[2]?.text).toBe("  deepseek-flash[1M] · DeepSeek")
     expect(lines[0]?.text).toBe("◈ OpenContinue  v0.0.1")
   })
 })

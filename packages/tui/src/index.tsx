@@ -811,8 +811,12 @@ export function App({ options }: { options: TuiOptions }) {
               ? "Completed"
               : "Failed"
           const summary = summarizeRun([...runToolsRef.current.values()])
+          const duration = formatDuration(elapsed)
+          const clock = formatClock()
           const lines = [
-            `${symbol} ${outcome} in ${formatDuration(elapsed)} · ${formatClock()}`,
+            event.type === "run.completed"
+              ? `${symbol} Worked for ${duration} · done ${clock}`
+              : `${symbol} ${outcome} in ${duration} · ${clock}`,
           ]
           if (summary) lines.push(summary)
           lines.push(`${glyphs.checkpoint} Checkpoint saved`)
@@ -2058,6 +2062,7 @@ export function App({ options }: { options: TuiOptions }) {
       : ""
 
   const pickerWindow = Math.max(4, Math.min(12, rows - 6))
+  const rule = "─".repeat(Math.max(1, columns))
 
   const screenBody = (() => {
     if (screen === "provider") {
@@ -2430,34 +2435,37 @@ export function App({ options }: { options: TuiOptions }) {
               ) : (
                 <>
                   <Box marginTop={1}>
-                    <Box
-                      flexDirection="column"
-                      width={columns}
-                      paddingX={2}
-                      borderStyle="round"
-                      borderColor={theme.inputBorder}
-                      borderTop={false}
-                      borderLeft={false}
-                      borderRight={false}
-                    >
-                      <Prompt
-                        columns={columns - 2}
-                        input={historySearch ? historyQuery : input}
-                        cursor={historySearch ? historyCursor : cursor}
-                        prefix={historySearch ? "search> " : undefined}
-                        menuOpen={menuOpen}
-                        onInput={
-                          historySearch
-                            ? (value, at) => {
-                                setHistoryQuery(value)
-                                setHistoryCursor(at)
-                                setHistorySearchIndex(0)
-                              }
-                            : setDraft
-                        }
-                        onSubmit={historySearch ? chooseHistory : submitInput}
-                      />
-                    </Box>
+                    <Text dimColor wrap="truncate">
+                      {rule}
+                    </Text>
+                  </Box>
+                  <Box
+                    flexDirection="column"
+                    width={columns}
+                    paddingX={2}
+                    borderStyle="round"
+                    borderColor={theme.inputBorder}
+                    borderTop={false}
+                    borderLeft={false}
+                    borderRight={false}
+                  >
+                    <Prompt
+                      columns={columns - 2}
+                      input={historySearch ? historyQuery : input}
+                      cursor={historySearch ? historyCursor : cursor}
+                      prefix={historySearch ? "search> " : undefined}
+                      menuOpen={menuOpen}
+                      onInput={
+                        historySearch
+                          ? (value, at) => {
+                              setHistoryQuery(value)
+                              setHistoryCursor(at)
+                              setHistorySearchIndex(0)
+                            }
+                          : setDraft
+                      }
+                      onSubmit={historySearch ? chooseHistory : submitInput}
+                    />
                   </Box>
 
                   {menuOpen ? (
