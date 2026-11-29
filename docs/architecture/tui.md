@@ -33,13 +33,15 @@ Reference studied: `D:\soft\vscodefiles\continue\openclaude` (MIT), a Claude Cod
   - `Shift+Tab` cycle execution mode (`Plan` → `Manual` → `Auto`; starts at `Manual`)
   - `Shift+R` cycle reasoning effort when the input is empty and the provider advertises levels
   - `Ctrl+T` show or hide the model task list; hidden tasks leave a compact `Tasks done/total · ctrl+t to show` line
+  - `Ctrl+B` open or close background shell tasks
   - `PgUp`/`PgDn` scroll the fullscreen transcript
   - `?` show help when the input is empty
   - `Esc` abort the active run
   - `Up`/`Down` input history
   - `Ctrl+D` exit when input is empty
   - Terminal scrollback handles normal scrolling; the transcript view adds `↑/↓` and `PgUp`/`PgDn`.
-- Slash commands: `/help`, `/clear`, `/model`, `/provider`, `/resume`, `/mode`, `/reasoning`, `/diff`, `/checkpoints`, `/rewind`, `/permissions`, `/tui`, `/status`, `/exit`. Local sessions also load Markdown commands from `.opencontinue/command`, `.continue/commands`, and `.claude/commands`; the filename becomes `/name`, `description` comes from frontmatter, and the body is sent as the user prompt. `$ARGUMENTS`, `$ARGUMENTS[n]`, and `$n` are substituted; without a placeholder the arguments are appended as `ARGUMENTS: …`. Built-ins win on name collisions.
+- Background tasks: `bash` with `background:true` starts a durable task and returns immediately. `Ctrl+B` or `/tasks` opens the task list: `●` running, `✓` completed, `×` failed, `■` stopped, with the selected task's bounded output, `↑/↓` selection, `PgUp/PgDn` scrolling, `s` stop, and `r` refresh. Live completions add `◆ Background task completed: …` (failures use `×`, user stops use `■`). Task events replay with the session, and a server restart marks unfinished tasks stopped.
+- Slash commands: `/help`, `/clear`, `/model`, `/provider`, `/resume`, `/mode`, `/reasoning`, `/diff`, `/tasks`, `/checkpoints`, `/rewind`, `/permissions`, `/tui`, `/status`, `/exit`. Local sessions also load Markdown commands from `.opencontinue/command`, `.continue/commands`, and `.claude/commands`; the filename becomes `/name`, `description` comes from frontmatter, and the body is sent as the user prompt. `$ARGUMENTS`, `$ARGUMENTS[n]`, and `$n` are substituted; without a placeholder the arguments are appended as `ARGUMENTS: …`. Built-ins win on name collisions.
 - `/rewind` opens a checkpoint picker (newest first) and forks the conversation through the chosen event seq into a new session. The runtime `SessionStore.fork` copies events and leaves the source session untouched; the working tree is not restored, and the picker says so. HTTP exposes the same operation at `/v1/sessions/:id/fork`.
 - `/permissions` reads `health(sessionId)` and prints the effective mode plus the runtime broker's allow/ask/deny lists, including tools remembered with `a` for that session only. It is inspection only; editing rule files stays a manual, source-controlled action.
 - Slash menu above the prompt: borderless, filters as you type, `↑/↓` selects, `Tab` completes, `Enter` runs, `Esc` closes.
@@ -102,5 +104,5 @@ The current TUI uses upstream Ink so the team can keep upgrading it. We copy the
 ## Next slices
 
 1. Thinking blocks (`Thought for Ns`) once the runtime emits reasoning events.
-2. Richer shell metadata (elapsed time, background tasks).
+2. Richer shell metadata (elapsed time) and promoting a running foreground command to a background task.
 3. Optional OpenTUI evaluation if Ink becomes the limiting factor.

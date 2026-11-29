@@ -54,6 +54,7 @@ import { TAGLINE } from "./brand.js"
 import { formatEffort } from "./header.js"
 import { DiffViewer } from "./components/DiffViewer.js"
 import { FullscreenTranscript } from "./components/FullscreenTranscript.js"
+import { TaskViewer } from "./components/TaskViewer.js"
 import { glyphs } from "./glyphs.js"
 import { LineText } from "./components/LineText.js"
 import { Picker } from "./components/Picker.js"
@@ -89,6 +90,14 @@ import {
 } from "./session/checkpoints.js"
 import { formatWorkspaceDiff, workspaceDiff } from "./session/git.js"
 import { parseUnifiedDiff, type DiffFile } from "./session/diff-view.js"
+import {
+  mergeTaskSnapshots,
+  orderedTasks,
+  reduceTasks,
+  taskStatusLabel,
+  taskTitle,
+  type TaskView,
+} from "./session/tasks.js"
 import { summarizeRun, type RunToolResult } from "./session/summary.js"
 import { activeTodo, latestTodos, todoProgress } from "./session/todos.js"
 import { workspaceInfo } from "./session/workspace.js"
@@ -130,6 +139,7 @@ type Screen =
   | "sessions"
   | "checkpoints"
   | "diff"
+  | "tasks"
   | "chat"
   | "error"
 export function App({ options }: { options: TuiOptions }) {
@@ -176,6 +186,11 @@ export function App({ options }: { options: TuiOptions }) {
   const [diffFiles, setDiffFiles] = useState<DiffFile[]>([])
   const [diffIndex, setDiffIndex] = useState(0)
   const [diffScroll, setDiffScroll] = useState(0)
+  const [tasks, setTasks] = useState<TaskView[]>([])
+  const [taskIndex, setTaskIndex] = useState(0)
+  const [taskScroll, setTaskScroll] = useState(0)
+  const tasksRef = useRef<TaskView[]>([])
+  const taskAttachAtRef = useRef("")
   const [showTodos, setShowTodos] = useState(true)
   const [fullscreen, setFullscreen] = useState(
     options.fullscreen ?? process.env.OPENCONTINUE_FULLSCREEN === "1",
@@ -605,6 +620,12 @@ export function App({ options }: { options: TuiOptions }) {
     ])
   }
 
+  const applyTasks = (update: (current: TaskView[]) => TaskView[]) => {
+    const next = update(tasksRef.current)
+    tasksRef.current = next
+    setTasks(next)
+  }
+
   const appendMeta = (text: string) => {
     setTimeline((items) => [
       ...items,
@@ -648,6 +669,8 @@ export function App({ options }: { options: TuiOptions }) {
     setTranscriptScroll(0)
     setTranscriptMode(false)
     setBusy(false)
+    applyTasks(() => [])
+    taskAttachAtRef.current = new Date().toISOString()
     if (restoreNotice) {
       appendSystem(restoreNotice)
     } else if (restoredEvents && restoredEvents > 0) {
@@ -659,6 +682,27 @@ export function App({ options }: { options: TuiOptions }) {
     const subscription = client.subscribe(sessionId, -1, (event) => {
       lastActivityRef.current = Date.now()
       setTimeline((items) => reduceTimeline(items, event))
+
+      if (event.type === "task.started" || event.type === "task.output") {
+        applyTasks((items) => reduceTasks(items, event))
+      } else if (event.type === "task.completed") {
+        const previous = tasksRef.current.find(
+          (task) => task.id === event.taskId,
+        )
+        applyTasks((items) => reduceTasks(items, event))
+        if (
+          previous?.status === "running" &&
+          event.at >= taskAttachAtRef.current
+        ) {
+          const title = taskTitle(previous)
+          const label = event.stopped
+            ? `■ Background task stopped: ${title}`
+            : event.failed || event.error
+              ? `× Background task failed: ${title}${event.exitCode ? ` (exit ${event.exitCode})` : ""}`
+              : `◆ Background task completed: ${title}`
+          appendSystem(label)
+        }
+      }
 
       if (event.type === "permission.requested") {
         handlePermissionRequest(event)
@@ -1000,6 +1044,62 @@ export function App({ options }: { options: TuiOptions }) {
     setScreen("chat")
   }
 
+  const openTasks = () => {
+    const client = clientRef.current
+    const sessionId = sessionRef.current
+    if (!client || !sessionId) {
+      appendSystem("Not connected to a session yet.")
+      return
+    }
+
+    setTaskIndex(0)
+    setTaskScroll(0)
+    setScreen("tasks")
+
+    if (!client.listTasks) return
+    void client
+      .listTasks(sessionId)
+      .then((snapshots) =>
+        applyTasks((items) => mergeTaskSnapshots(items, snapshots)),
+      )
+      .catch((error) => {
+        appendSystem(
+          `Could not load background tasks: ${error instanceof Error ? error.message : String(error)}`,
+        )
+      })
+  }
+
+  const stopSelectedTask = () => {
+    const task = orderedTasks(tasksRef.current)[taskIndex]
+    if (!task) return
+    if (task.status !== "running") {
+      appendSystem(`Task ${taskTitle(task)} is ${taskStatusLabel(task)}.`)
+      return
+    }
+
+    const client = clientRef.current
+    const sessionId = sessionRef.current
+    if (!client?.stopTask || !sessionId) {
+      appendSystem("This transport cannot stop background tasks.")
+      return
+    }
+
+    void client
+      .stopTask(sessionId, task.id)
+      .then((stopped) =>
+        appendSystem(
+          stopped
+            ? `Stopping background task: ${taskTitle(task)}`
+            : `Background task already finished: ${taskTitle(task)}`,
+        ),
+      )
+      .catch((error) => {
+        appendSystem(
+          `Could not stop the task: ${error instanceof Error ? error.message : String(error)}`,
+        )
+      })
+  }
+
   const handleCommand = (text: string): boolean => {
     const name = text.split(/\s+/)[0]
     switch (name) {
@@ -1061,6 +1161,9 @@ export function App({ options }: { options: TuiOptions }) {
               `Could not read the working tree: ${error instanceof Error ? error.message : String(error)}`,
             )
           })
+        return true
+      case "/tasks":
+        openTasks()
         return true
       case "/checkpoints":
         appendSystem(formatCheckpoints(checkpointsRef.current))
@@ -1334,6 +1437,12 @@ export function App({ options }: { options: TuiOptions }) {
       return
     }
 
+    if (key.ctrl && character === "b") {
+      if (screen === "tasks") setScreen("chat")
+      else if (screen === "chat" && !permission) openTasks()
+      return
+    }
+
     if (key.tab && key.shift) {
       cycleMode()
       return
@@ -1474,6 +1583,30 @@ export function App({ options }: { options: TuiOptions }) {
         setDiffScroll((scroll) => Math.max(0, scroll - page))
       } else if (key.pageDown) {
         setDiffScroll((scroll) => scroll + page)
+      }
+      return
+    }
+
+    if (screen === "tasks") {
+      const page = Math.max(3, rows - 10)
+      if (key.escape) {
+        setScreen("chat")
+      } else if (key.upArrow) {
+        setTaskIndex((index) => Math.max(0, index - 1))
+        setTaskScroll(0)
+      } else if (key.downArrow) {
+        setTaskIndex((index) =>
+          Math.max(0, Math.min(orderedTasks(tasksRef.current).length - 1, index + 1)),
+        )
+        setTaskScroll(0)
+      } else if (key.pageUp) {
+        setTaskScroll((scroll) => Math.max(0, scroll - page))
+      } else if (key.pageDown) {
+        setTaskScroll((scroll) => scroll + page)
+      } else if (!key.ctrl && !key.meta && character.toLowerCase() === "s") {
+        stopSelectedTask()
+      } else if (!key.ctrl && !key.meta && character.toLowerCase() === "r") {
+        openTasks()
       }
       return
     }
@@ -1739,7 +1872,9 @@ export function App({ options }: { options: TuiOptions }) {
         ? "↑/↓ select · Enter fork · Esc back"
         : screen === "diff"
           ? "↑/↓ file · PgUp/PgDn scroll · Esc back"
-          : screen === "provider" || screen === "models" || screen === "sessions"
+          : screen === "tasks"
+            ? "↑/↓ select · PgUp/PgDn scroll · s stop · Esc back"
+            : screen === "provider" || screen === "models" || screen === "sessions"
           ? "type to filter · ↑/↓ select · Enter confirm · Esc back"
         : screen === "key" || screen === "baseurl"
           ? "Enter submit · Ctrl+C exit"
@@ -1831,6 +1966,18 @@ export function App({ options }: { options: TuiOptions }) {
           files={diffFiles}
           selected={diffIndex}
           scroll={diffScroll}
+          columns={Math.max(20, columns - 4)}
+          rows={Math.max(6, rows - 3)}
+        />
+      )
+    }
+
+    if (screen === "tasks") {
+      return (
+        <TaskViewer
+          tasks={orderedTasks(tasks)}
+          selected={taskIndex}
+          scroll={taskScroll}
           columns={Math.max(20, columns - 4)}
           rows={Math.max(6, rows - 3)}
         />

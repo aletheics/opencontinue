@@ -34,11 +34,10 @@ task list the user can inspect.
 
 ## Scope
 
-This slice is model-initiated background execution plus transport support.
-The user-facing task list, Ctrl+B, and stopping from the TUI are the next
-slice. Promoting an already-running foreground command to the background is
-not included; it needs a detach handshake between the TUI, runtime, and the
-spawned child.
+This slice is model-initiated background execution, transport support, and
+the TUI task list (`Ctrl+B` / `/tasks`, with output and stop). Promoting an
+already-running foreground command to the background is not included; it
+needs a detach handshake between the TUI, runtime, and the spawned child.
 
 The model is not woken on task completion yet. Completion is visible in the
 event stream and the task list; a future notification can enqueue a session

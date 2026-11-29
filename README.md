@@ -59,7 +59,7 @@ OPENCONTINUE_MODEL=gpt-6.2
 
 ## Usage
 
-`opencontinue` starts the inline TUI: enter your API key, choose a model, and chat. Completed output stays in terminal scrollback; `›` is the prompt, `↳` calls tools, and the status line always shows the active mode: `◈ Manual` (default), `◎ Plan`, or `⟳ Auto`. `shift+tab` cycles modes, `ctrl+t` toggles the task list, `?` opens help, `/resume` switches sessions, `/diff` opens the working-tree patch viewer, `/checkpoints` lists run boundaries, `/rewind` forks the conversation from a checkpoint (working tree unchanged), `/permissions` shows the effective allow/ask/deny rules, `/tui fullscreen` switches to the alternate-screen renderer (`PgUp`/`PgDn` scroll, `/tui default` returns to inline), `@` completes workspace files, `ctrl+r` searches input history, and `ctrl+o` opens the expanded transcript. Multi-step work gets a model-maintained task panel above the prompt; each run ends with changed-file/command evidence and a `◆ Checkpoint saved` notice.
+`opencontinue` starts the inline TUI: enter your API key, choose a model, and chat. Completed output stays in terminal scrollback; `›` is the prompt, `↳` calls tools, and the status line always shows the active mode: `◈ Manual` (default), `◎ Plan`, or `⟳ Auto`. `shift+tab` cycles modes, `ctrl+t` toggles the model task list, `ctrl+b` opens background shell tasks, `?` opens help, `/resume` switches sessions, `/diff` opens the working-tree patch viewer, `/tasks` lists background commands, `/checkpoints` lists run boundaries, `/rewind` forks the conversation from a checkpoint (working tree unchanged), `/permissions` shows the effective allow/ask/deny rules, `/tui fullscreen` switches to the alternate-screen renderer (`PgUp`/`PgDn` scroll, `/tui default` returns to inline), `@` completes workspace files, `ctrl+r` searches input history, and `ctrl+o` opens the expanded transcript. Multi-step work gets a model-maintained task panel above the prompt; each run ends with changed-file/command evidence and a `◆ Checkpoint saved` notice.
 
 ```bash
 opencontinue                    # TUI
@@ -78,7 +78,7 @@ Flags: `--auto`, `--plan`, `--readonly` (alias for `--plan`), `--fullscreen`, `-
 
 Sessions persist in `.opencontinue/sessions/sessions.db` (WAL). Set `OPENCONTINUE_DB` to override. Interrupted runs are marked failed on the next start.
 
-Tools: `read`, `write`, `edit`, `glob`, `grep`, `bash`, `todo`. The `todo` tool is read-capability (no approval) and powers the task panel above the prompt.
+Tools: `read`, `write`, `edit`, `glob`, `grep`, `bash`, `todo`. The `todo` tool is read-capability (no approval) and powers the task panel above the prompt. `bash` accepts `background:true` for dev servers, watchers, and long builds; tasks stream bounded output and can be stopped from `/tasks` or `ctrl+b`.
 
 Execution modes: **Plan** reads and analyzes but never writes or runs shell commands; **Confirm** (default) allows reads and asks before `write`/`bash`; **Auto** (`--auto`) runs protected tools without per-action prompts. `--plan` selects Plan, and `--readonly` remains a compatibility alias. The TUI shows the active mode and cycles with `shift+tab`; the choice is saved to `~/.opencontinue/config.json` and survives restarts. Resolution order is explicit flag, saved preference, project `.opencontinue/opencontinue.json`, then Confirm. Mode changes go through the runtime broker, not a UI-side policy.
 

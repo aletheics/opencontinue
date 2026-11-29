@@ -286,6 +286,62 @@ async function fakeToolProvider(): Promise<{ server: http.Server; url: string }>
   return { server, url: `http://127.0.0.1:${address.port}/v1` }
 }
 
+async function fakeBackgroundProvider(
+  command = `node -e "setTimeout(() => console.log('bg output'), 400)"`,
+): Promise<{ server: http.Server; url: string }> {
+  let chatCalls = 0
+  const server = http.createServer((request, response) => {
+    if (request.url === "/v1/models") {
+      response.writeHead(200, { "content-type": "application/json" })
+      response.end(JSON.stringify({ data: [{ id: "gpt-6.2" }] }))
+      return
+    }
+
+    if (request.url === "/v1/chat/completions") {
+      chatCalls++
+      response.writeHead(200, { "content-type": "text/event-stream" })
+      if (chatCalls === 1) {
+        response.write(
+          `data: ${JSON.stringify({
+            choices: [
+              {
+                delta: {
+                  tool_calls: [
+                    {
+                      index: 0,
+                      id: "call_bg",
+                      function: {
+                        name: "bash",
+                        arguments: JSON.stringify({ command, background: true }),
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          })}\n\n`,
+        )
+      } else {
+        response.write(
+          `data: ${JSON.stringify({
+            choices: [{ delta: { content: "started" } }],
+          })}\n\n`,
+        )
+      }
+      response.end("data: [DONE]\n\n")
+      return
+    }
+
+    response.writeHead(404)
+    response.end()
+  })
+
+  server.listen(0, "127.0.0.1")
+  await once(server, "listening")
+  const address = server.address() as AddressInfo
+  return { server, url: `http://127.0.0.1:${address.port}/v1` }
+}
+
 async function fakeFailingBashProvider(): Promise<{
   server: http.Server
   url: string
@@ -790,6 +846,91 @@ describe("TUI", () => {
         expect(output(frames)).toContain("◆ Checkpoints · 1"),
       )
       expect(output(frames)).toContain("completed")
+    } finally {
+      unmount()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }, 20000)
+
+  it("lists and notifies a completed background task", async () => {
+    const { server, url } = await fakeBackgroundProvider()
+    saveProviderConfig({
+      provider: "openai",
+      baseUrl: url,
+      model: "gpt-6.2",
+      permissionMode: "auto",
+    })
+    saveAuthConfig({ keys: { openai: "test" } })
+
+    const { stdin, lastFrame, frames, unmount } = render(<App options={{}} />)
+
+    try {
+      await ready(lastFrame)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      stdin.write("start it")
+      await vi.waitFor(() => expect(lastFrame()).toContain("› start it"))
+      stdin.write("\r")
+
+      await vi.waitFor(
+        () => expect(output(frames)).toContain("Background task"),
+        { timeout: 5000 },
+      )
+      await vi.waitFor(
+        () => expect(output(frames)).toContain("◆ Background task completed"),
+        { timeout: 5000 },
+      )
+
+      stdin.write("\u0002")
+      await vi.waitFor(() => expect(lastFrame()).toContain("◆ Tasks"))
+      expect(lastFrame()).toContain("completed")
+      expect(lastFrame()).toContain("bg output")
+
+      stdin.write("\u001b")
+      await vi.waitFor(() => expect(lastFrame()).not.toContain("◆ Tasks"))
+    } finally {
+      unmount()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }, 20000)
+
+  it("stops a background task from the task list", async () => {
+    const { server, url } = await fakeBackgroundProvider(
+      `node -e "setTimeout(() => {}, 10000)"`,
+    )
+    saveProviderConfig({
+      provider: "openai",
+      baseUrl: url,
+      model: "gpt-6.2",
+      permissionMode: "auto",
+    })
+    saveAuthConfig({ keys: { openai: "test" } })
+
+    const { stdin, lastFrame, frames, unmount } = render(<App options={{}} />)
+
+    try {
+      await ready(lastFrame)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      stdin.write("start it")
+      await vi.waitFor(() => expect(lastFrame()).toContain("› start it"))
+      stdin.write("\r")
+
+      await vi.waitFor(
+        () => expect(output(frames)).toContain("Background task"),
+        { timeout: 5000 },
+      )
+      stdin.write("\u0002")
+      await vi.waitFor(() => expect(lastFrame()).toContain("◆ Tasks"))
+      expect(lastFrame()).toContain("running")
+
+      stdin.write("s")
+      await vi.waitFor(
+        () => expect(lastFrame()).toContain("stopped"),
+        { timeout: 10000 },
+      )
+      await vi.waitFor(
+        () => expect(output(frames)).toContain("■ Background task stopped"),
+        { timeout: 5000 },
+      )
     } finally {
       unmount()
       await new Promise<void>((resolve) => server.close(() => resolve()))
