@@ -15,8 +15,14 @@ if (!existsSync(tsx)) {
   process.exit(1)
 }
 
+// npm sets INIT_CWD for scripts, but a globally linked `onc` must use the
+// directory the user actually launched it from, not the repository root.
+const env = { ...process.env, INIT_CWD: process.cwd() }
+
 const child = spawn(process.execPath, [tsx, entry, ...process.argv.slice(2)], {
   stdio: "inherit",
+  env,
+  cwd: process.cwd(),
 })
 
 child.on("exit", (code, signal) => {
