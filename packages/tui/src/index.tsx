@@ -2056,7 +2056,6 @@ export function App({ options }: { options: TuiOptions }) {
       : ""
 
   const pickerWindow = Math.max(4, Math.min(12, rows - 6))
-  const rule = "─".repeat(Math.max(1, columns))
 
   const screenBody = (() => {
     if (screen === "provider") {
@@ -2428,17 +2427,13 @@ export function App({ options }: { options: TuiOptions }) {
                 <PermissionPrompt columns={columns} permission={permission} />
               ) : (
                 <>
-                  <Box marginTop={1}>
-                    <Text color={theme.textSecondary} wrap="truncate">
-                      {rule}
-                    </Text>
-                  </Box>
                   <Box
+                    marginTop={1}
                     flexDirection="column"
                     width={columns}
                     paddingX={2}
                     borderStyle="round"
-                    borderColor={theme.textSecondary}
+                    borderColor={theme.textMuted}
                     borderTop={false}
                     borderLeft={false}
                     borderRight={false}
