@@ -9,6 +9,8 @@
 - `todos.ts` — the newest todo tool call projected into the task panel.
 - `labels.ts` — readable session labels and session-list filtering.
 - `workspace.ts` — workspace name and git branch from `.git/HEAD`.
+- `git.ts` — read-only status, stat, and unified working-tree patch, including untracked files.
+- `diff-view.ts` — split a multi-file patch into per-file status and add/remove stats.
 - `project-commands.ts` — loads Markdown slash commands from project directories and expands their arguments.
 
 **Rule:** display and project-file helpers only. Session creation, subscriptions, sends, aborts, and permissions stay in `index.tsx`.

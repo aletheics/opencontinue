@@ -1336,10 +1336,17 @@ describe("TUI", () => {
       await vi.waitFor(() => expect(lastFrame()).toContain("› /diff"))
       stdin.write("\r")
 
-      await vi.waitFor(() => expect(output(frames)).toContain("M note.txt"), {
+      await vi.waitFor(() => expect(output(frames)).toContain("◆ Diff"), {
         timeout: 5000,
       })
-      expect(output(frames)).toContain("1 file changed")
+      expect(lastFrame()).toContain("M note.txt")
+      expect(lastFrame()).toContain("+1")
+      expect(lastFrame()).toContain("-1")
+      expect(lastFrame()).toContain("-old")
+      expect(lastFrame()).toContain("+new")
+
+      stdin.write("\u001b")
+      await vi.waitFor(() => expect(lastFrame()).not.toContain("◆ Diff"))
     } finally {
       unmount()
       await new Promise<void>((resolve) => server.close(() => resolve()))

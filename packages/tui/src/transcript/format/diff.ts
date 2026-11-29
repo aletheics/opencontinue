@@ -97,7 +97,12 @@ function blankGutter(width: number): string {
  * Unified diff view with old/new line-number gutters. File headers
  * (`Index:`, `---`, `+++`) are dropped; hunk headers stay dim.
  */
-export function formatDiffLines(diff: string, width: number, expanded: boolean): Line[] {
+export function formatDiffLines(
+  diff: string,
+  width: number,
+  expanded: boolean,
+  options: { limit?: number } = {},
+): Line[] {
   const entries = parseEntries(diff)
   const numberWidth = String(maxLineNumber(entries)).length
   const rendered: Line[] = []
@@ -136,7 +141,7 @@ export function formatDiffLines(diff: string, width: number, expanded: boolean):
     }
   }
 
-  const max = expanded ? 200 : 4
+  const max = options.limit ?? (expanded ? 200 : 4)
   if (rendered.length <= max) return rendered
 
   return [

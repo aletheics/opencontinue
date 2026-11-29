@@ -45,10 +45,23 @@ describe("workspace diff", () => {
     const diff = await workspaceDiff(workspace)
     expect(diff.status).toContain("M a.ts")
     expect(diff.stat).toContain("a.ts")
+    expect(diff.patch).toContain("-const x = 1")
+    expect(diff.patch).toContain("+const x = 2")
 
     const text = formatWorkspaceDiff(diff)
     expect(text).toContain("M a.ts")
     expect(text).toContain("1 file changed")
+  })
+
+  it("includes untracked files in the patch", async () => {
+    const workspace = await gitWorkspace()
+    await writeFile(path.join(workspace, "new.ts"), "export const added = 1\n")
+
+    const diff = await workspaceDiff(workspace)
+
+    expect(diff.status).toContain("?? new.ts")
+    expect(diff.patch).toContain("new file mode")
+    expect(diff.patch).toContain("+export const added = 1")
   })
 
   it("reports a clean tree", async () => {

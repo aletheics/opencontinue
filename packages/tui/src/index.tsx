@@ -52,6 +52,7 @@ import { modeName, type PermissionMode } from "./permissions/types.js"
 import { useTerminalSize } from "./hooks/use-terminal-size.js"
 import { TAGLINE } from "./brand.js"
 import { formatEffort } from "./header.js"
+import { DiffViewer } from "./components/DiffViewer.js"
 import { FullscreenTranscript } from "./components/FullscreenTranscript.js"
 import { glyphs } from "./glyphs.js"
 import { LineText } from "./components/LineText.js"
@@ -87,6 +88,7 @@ import {
   type Checkpoint,
 } from "./session/checkpoints.js"
 import { formatWorkspaceDiff, workspaceDiff } from "./session/git.js"
+import { parseUnifiedDiff, type DiffFile } from "./session/diff-view.js"
 import { summarizeRun, type RunToolResult } from "./session/summary.js"
 import { activeTodo, latestTodos, todoProgress } from "./session/todos.js"
 import { workspaceInfo } from "./session/workspace.js"
@@ -127,6 +129,7 @@ type Screen =
   | "models"
   | "sessions"
   | "checkpoints"
+  | "diff"
   | "chat"
   | "error"
 export function App({ options }: { options: TuiOptions }) {
@@ -170,6 +173,9 @@ export function App({ options }: { options: TuiOptions }) {
   const [sessionQuery, setSessionQuery] = useState("")
   const [rewindList, setRewindList] = useState<Checkpoint[]>([])
   const [checkpointIndex, setCheckpointIndex] = useState(0)
+  const [diffFiles, setDiffFiles] = useState<DiffFile[]>([])
+  const [diffIndex, setDiffIndex] = useState(0)
+  const [diffScroll, setDiffScroll] = useState(0)
   const [showTodos, setShowTodos] = useState(true)
   const [fullscreen, setFullscreen] = useState(
     options.fullscreen ?? process.env.OPENCONTINUE_FULLSCREEN === "1",
@@ -1039,7 +1045,17 @@ export function App({ options }: { options: TuiOptions }) {
         return true
       case "/diff":
         void workspaceDiff(workspace)
-          .then((diff) => appendSystem(formatWorkspaceDiff(diff)))
+          .then((diff) => {
+            const files = parseUnifiedDiff(diff.patch)
+            if (files.length === 0) {
+              appendSystem(formatWorkspaceDiff(diff))
+              return
+            }
+            setDiffFiles(files)
+            setDiffIndex(0)
+            setDiffScroll(0)
+            setScreen("diff")
+          })
           .catch((error) => {
             appendSystem(
               `Could not read the working tree: ${error instanceof Error ? error.message : String(error)}`,
@@ -1442,6 +1458,26 @@ export function App({ options }: { options: TuiOptions }) {
       return
     }
 
+    if (screen === "diff") {
+      const page = Math.max(3, rows - 12)
+      if (key.escape) {
+        setScreen("chat")
+      } else if (key.upArrow) {
+        setDiffIndex((index) => Math.max(0, index - 1))
+        setDiffScroll(0)
+      } else if (key.downArrow) {
+        setDiffIndex((index) =>
+          Math.max(0, Math.min(diffFiles.length - 1, index + 1)),
+        )
+        setDiffScroll(0)
+      } else if (key.pageUp) {
+        setDiffScroll((scroll) => Math.max(0, scroll - page))
+      } else if (key.pageDown) {
+        setDiffScroll((scroll) => scroll + page)
+      }
+      return
+    }
+
     if (screen !== "chat") return
 
     if (key.ctrl && character === "t") {
@@ -1701,7 +1737,9 @@ export function App({ options }: { options: TuiOptions }) {
           : normalFooter.left))
       : screen === "checkpoints"
         ? "↑/↓ select · Enter fork · Esc back"
-        : screen === "provider" || screen === "models" || screen === "sessions"
+        : screen === "diff"
+          ? "↑/↓ file · PgUp/PgDn scroll · Esc back"
+          : screen === "provider" || screen === "models" || screen === "sessions"
           ? "type to filter · ↑/↓ select · Enter confirm · Esc back"
         : screen === "key" || screen === "baseurl"
           ? "Enter submit · Ctrl+C exit"
@@ -1783,6 +1821,18 @@ export function App({ options }: { options: TuiOptions }) {
           selectedIndex={checkpointIndex}
           windowSize={pickerWindow}
           emptyText="No checkpoints yet."
+        />
+      )
+    }
+
+    if (screen === "diff") {
+      return (
+        <DiffViewer
+          files={diffFiles}
+          selected={diffIndex}
+          scroll={diffScroll}
+          columns={Math.max(20, columns - 4)}
+          rows={Math.max(6, rows - 3)}
         />
       )
     }
