@@ -2290,7 +2290,7 @@ export function App({ options }: { options: TuiOptions }) {
           queued: queuedRows,
           composer: 3 + promptRows,
           menus: menuRows,
-          footer: 1,
+          footer: 2,
         })
       : 0
   fullscreenViewportRef.current = {
@@ -2418,6 +2418,7 @@ export function App({ options }: { options: TuiOptions }) {
                     <Box
                       flexDirection="column"
                       width={columns}
+                      paddingX={2}
                       borderStyle="round"
                       borderColor={theme.inputBorder}
                       borderTop={false}
@@ -2425,7 +2426,7 @@ export function App({ options }: { options: TuiOptions }) {
                       borderRight={false}
                     >
                       <Prompt
-                        columns={columns}
+                        columns={columns - 2}
                         input={historySearch ? historyQuery : input}
                         cursor={historySearch ? historyCursor : cursor}
                         prefix={historySearch ? "search> " : undefined}
@@ -2491,7 +2492,12 @@ export function App({ options }: { options: TuiOptions }) {
             </Box>
           )}
 
-          <Box paddingX={2} justifyContent="space-between" overflow="hidden">
+          <Box
+            marginTop={1}
+            paddingX={2}
+            justifyContent="space-between"
+            overflow="hidden"
+          >
             <Text color={footerTint} dimColor={footerTint === undefined} wrap="truncate">
               {footerLeftText}
             </Text>

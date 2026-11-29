@@ -209,6 +209,7 @@ export function TranscriptItem({
       <Box marginTop={leading ? 1 : 0} flexDirection="column">
         {item.text.split("\n").map((line, index) => (
           <Text key={index} dimColor wrap="truncate">
+            {"  "}
             {line}
           </Text>
         ))}
@@ -220,6 +221,7 @@ export function TranscriptItem({
     <Box marginTop={leading ? 1 : 0} flexDirection="column">
       {wrapText(item.text, width).map((line, index) => (
         <Text key={index} dimColor wrap="truncate">
+          {"  "}
           {line}
         </Text>
       ))}
