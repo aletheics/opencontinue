@@ -159,7 +159,7 @@ describe("editorial acceptance", () => {
         expect(textWidth(line.text)).toBeLessThanOrEqual(columns)
       }
       expect(header[0]?.text).toContain("OpenContinue")
-      expect(header[1]?.text).toContain("deepseek-flash[1M]")
+      expect(header[2]?.text).toContain("deepseek-flash[1M]")
 
       const footer = footerLayout({
         mode: "auto",

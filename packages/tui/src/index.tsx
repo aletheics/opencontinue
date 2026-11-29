@@ -2284,7 +2284,7 @@ export function App({ options }: { options: TuiOptions }) {
     fullscreen && screen === "chat" && !permission
       ? fullscreenViewportHeight({
           rows,
-          header: 3,
+          header: 4,
           activity: activityRows,
           todos: todoRows,
           queued: queuedRows,

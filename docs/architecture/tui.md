@@ -13,7 +13,7 @@ Reference studied: `D:\soft\vscodefiles\continue\openclaude` (MIT), a Claude Cod
 
 ## What OpenContinue adopts
 
-- **Inline OpenContinue transcript**, not a full-screen dashboard. The startup header is three compact lines: warm-copper `◈ OpenContinue` with a dim version, then `model · effort · provider` on one neutral tier, then the workspace path. The model label keeps any context-window suffix (`[1M]`), non-default effort is capitalized, and lower-priority fields drop effort first, then provider, before the model is clipped. The workspace path shortens from the middle. The tagline appears only on the first-run provider picker. A saved provider/model resolves before the first frame and starts on a header-preserving “Starting session…” screen, so a configured launch never flashes the provider or model picker.
+- **Inline OpenContinue transcript**, not a full-screen dashboard. The startup header is warm-copper `◈ OpenContinue` with a dim version, a breath row, then `model · effort · provider` on one neutral tier, then the workspace path. The model label keeps any context-window suffix (`[1M]`), non-default effort is capitalized, and lower-priority fields drop effort first, then provider, before the model is clipped. The workspace path shortens from the middle. The tagline appears only on the first-run provider picker. A saved provider/model resolves before the first frame and starts on a header-preserving “Starting session…” screen, so a configured launch never flashes the provider or model picker.
 - The status line always names the active execution mode. Completed items are written once to terminal scrollback through Ink `<Static>`; only the live tail, spinner, and prompt repaint.
 - No header bar, no bordered transcript, no bordered permission prompt. The composer uses a single low-contrast rounded bottom border with a two-column inset, so the input reads as a surface without becoming a box; a blank row separates it from the status bar, and the transcript stays borderless.
 - Task panel: the model maintains a `todo` list (read capability, no approval). The TUI projects the newest valid list above the prompt as `◈ Tasks · done/total`, with `✓` completed (green), `▸` in progress (working blue), and `○` pending (dim). Todo tool calls are not rendered as transcript blocks; the panel survives run completion and is rebuilt from the durable timeline on resume.
@@ -92,7 +92,7 @@ The TUI has two explicit renderers:
 
 **Fullscreen (optional)**
 - Enters the alternate screen (`?1049h`); cleanup restores it. `--fullscreen` or `OPENCONTINUE_FULLSCREEN=1` selects it at startup; `/tui fullscreen|default` switches at runtime.
-- Fixed three-line header, a fixed-height transcript viewport, pinned activity/todo/composer/footer. The transcript follows the tail unless `PgUp` scrolls up; `PgDn` returns toward the tail.
+- Fixed four-row header (title, breath row, model, workspace), a fixed-height transcript viewport, pinned activity/todo/composer/footer. The transcript follows the tail unless `PgUp` scrolls up; `PgDn` returns toward the tail.
 - No `<Static>` in fullscreen. The transcript is projected from the durable timeline; the banner is replaced by the fixed header. Switching back to inline clears the alternate-screen shadow and reprints the inline transcript once.
 - `fullscreen/layout.ts` owns tail-following windows, clamping, and height allocation; it is pure and tested.
 - The permission card replaces the transcript viewport so a blocking decision is never scrolled away.

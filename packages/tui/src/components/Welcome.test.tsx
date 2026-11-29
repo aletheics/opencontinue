@@ -22,13 +22,14 @@ function renderAt(columns: number, workspace = "D:\\soft\\vscodefiles\\openconti
 }
 
 describe("Welcome", () => {
-  it("renders three lines at 80, 100, and 120 columns", () => {
+  it("renders the header rows at 80, 100, and 120 columns", () => {
     for (const columns of [80, 100, 120]) {
       const view = renderAt(columns)
       const lines = plain(view.lastFrame()).split("\n")
 
       expect(lines).toEqual([
         "◈ OpenContinue  v0.0.1",
+        "",
         "deepseek-flash[1M] · High · DeepSeek",
         "D:\\soft\\vscodefiles\\opencontinue",
       ])
@@ -43,7 +44,7 @@ describe("Welcome", () => {
     const view = renderAt(30)
     const lines = plain(view.lastFrame()).split("\n")
 
-    expect(lines[1]).toBe("deepseek-flash[1M] · DeepSeek")
+    expect(lines[2]).toBe("deepseek-flash[1M] · DeepSeek")
     expect(lines).not.toContain("The open continuum")
     view.unmount()
   })
@@ -52,8 +53,8 @@ describe("Welcome", () => {
     const view = renderAt(40, "D:\\soft\\vscodefiles\\opencontinue\\very-long-project-name")
     const lines = plain(view.lastFrame()).split("\n")
 
-    expect(lines[2]).toContain("…")
-    expect(lines[2]?.endsWith("very-long-project-name")).toBe(true)
+    expect(lines[3]).toContain("…")
+    expect(lines[3]?.endsWith("very-long-project-name")).toBe(true)
     for (const line of lines) expect(textWidth(line)).toBeLessThanOrEqual(40)
     view.unmount()
   })

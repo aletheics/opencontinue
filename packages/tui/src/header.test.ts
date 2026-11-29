@@ -43,7 +43,7 @@ describe("header helpers", () => {
     expect(textWidth(path)).toBeLessThanOrEqual(12)
   })
 
-  it("builds the three header lines at common widths", () => {
+  it("builds the header rows at common widths", () => {
     for (const columns of [80, 100, 120]) {
       const lines = headerLines({
         version: "0.0.1",
@@ -56,6 +56,7 @@ describe("header helpers", () => {
 
       expect(lines.map((line) => line.text)).toEqual([
         "◈ OpenContinue  v0.0.1",
+        " ",
         "deepseek-flash[1M] · High · DeepSeek",
         "D:\\soft\\vscodefiles\\opencontinue",
       ])
@@ -73,7 +74,7 @@ describe("header helpers", () => {
       columns: 30,
     })
 
-    expect(lines[1]?.text).toBe("deepseek-flash[1M] · DeepSeek")
+    expect(lines[2]?.text).toBe("deepseek-flash[1M] · DeepSeek")
     expect(lines[0]?.text).toBe("◈ OpenContinue  v0.0.1")
   })
 })

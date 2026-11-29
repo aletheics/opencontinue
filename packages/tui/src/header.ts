@@ -79,9 +79,9 @@ export function headerInfo(
 }
 
 /**
- * Three startup header lines: identity/version, model metadata, workspace.
- * The layout is shared by the inline banner, fullscreen header, and the
- * expanded transcript so all three stay identical.
+ * Startup header rows: identity/version, a breathing row, model metadata,
+ * workspace. The layout is shared by the inline banner, fullscreen header,
+ * and the expanded transcript so all three stay identical.
  */
 export function headerLines(options: {
   version: string
@@ -106,6 +106,7 @@ export function headerLines(options: {
 
   return [
     { text: title.map((span) => span.text).join(""), spans: title },
+    { text: " ", dim: true },
     {
       text: headerInfo(options.model, options.effort, options.provider, width),
       color: theme.textSecondary,

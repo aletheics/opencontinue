@@ -13,9 +13,9 @@ export type WelcomeProps = {
 }
 
 /**
- * Three-line OpenContinue header: identity/version, model metadata, then the
- * workspace path. The layout lives in `header.ts` so the fullscreen header,
- * inline banner, and expanded transcript cannot drift apart.
+ * OpenContinue header: identity/version, a breathing row, model metadata,
+ * then the workspace path. The layout lives in `header.ts` so the fullscreen
+ * header, inline banner, and expanded transcript cannot drift apart.
  */
 export function Welcome({ version, model, effort, provider, workspace, columns }: WelcomeProps) {
   const lines = headerLines({
