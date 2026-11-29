@@ -40,6 +40,23 @@ describe("footer layout", () => {
     expect(tiny.right).toBe("")
   })
 
+  it("adds token usage and drops it after help and branch when narrow", () => {
+    expect(
+      footerLayout({ mode: "auto", branch: "main", tokens: 1234, columns: 80 }),
+    ).toEqual({
+      left: "⟳ Auto",
+      right: "main · 1.2k tokens · ? help",
+    })
+
+    const compact = footerLayout({
+      mode: "auto",
+      branch: "main",
+      tokens: 1234,
+      columns: 24,
+    })
+    expect(compact.right).toBe("main")
+  })
+
   it("omits the branch separator when there is no branch", () => {
     expect(footerLayout({ mode: "plan", columns: 80 })).toEqual({
       left: "◎ Plan",

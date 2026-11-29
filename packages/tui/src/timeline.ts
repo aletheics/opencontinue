@@ -37,6 +37,7 @@ export type ToolTimelineItem = {
 export type UsageTimelineItem = {
   kind: "usage"
   id: string
+  runId?: string
   inputTokens: number
   outputTokens: number
   totalTokens: number
@@ -165,6 +166,7 @@ export function reduceTimeline(items: TimelineItem[], event: SessionEvent): Time
       {
         kind: "usage",
         id: `usage:${event.seq}`,
+        runId: event.runId,
         inputTokens: event.inputTokens ?? 0,
         outputTokens: event.outputTokens ?? 0,
         totalTokens: event.totalTokens ?? (event.inputTokens ?? 0) + (event.outputTokens ?? 0),

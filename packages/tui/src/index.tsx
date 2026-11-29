@@ -107,7 +107,8 @@ import {
   progressState,
 } from "./status/activity.js"
 import { footerLayout, modeTint } from "./status/footer.js"
-import { formatClock, formatDuration } from "./status/format.js"
+import { formatClock, formatDuration, formatNumber } from "./status/format.js"
+import { usageTotals } from "./status/usage.js"
 import { pickSpinnerTip } from "./status/spinner.js"
 import { theme } from "./theme.js"
 import {
@@ -140,6 +141,7 @@ type Screen =
   | "checkpoints"
   | "diff"
   | "tasks"
+  | "stash"
   | "chat"
   | "error"
 export function App({ options }: { options: TuiOptions }) {
@@ -166,7 +168,22 @@ export function App({ options }: { options: TuiOptions }) {
   >([])
   const workspace = useMemo(() => process.env.INIT_CWD ?? process.cwd(), [])
   const workspaceStatus = useMemo(() => workspaceInfo(workspace), [workspace])
-  const [screen, setScreen] = useState<Screen>(options.url ? "loading" : "provider")
+  const autoStart = useMemo(() => {
+    if (options.url) return false
+    if (!initial.provider || !initial.model) return false
+    const saved = PROVIDER_PRESETS.find((item) => item.id === initial.provider)
+    if (saved?.needsKey && !initial.apiKey) return false
+    try {
+      const selection = createProvider(initial)
+      if (selection.fallback && initial.provider !== "echo") return false
+    } catch {
+      return false
+    }
+    return true
+  }, [initial, options.url])
+  const [screen, setScreen] = useState<Screen>(() =>
+    options.url || autoStart ? "loading" : "provider",
+  )
   const [providerIndex, setProviderIndex] = useState(() => initialProviderIndex(initial.provider))
   const [providerQuery, setProviderQuery] = useState("")
   const [preset, setPreset] = useState<ProviderPreset | null>(null)
@@ -191,6 +208,8 @@ export function App({ options }: { options: TuiOptions }) {
   const [taskScroll, setTaskScroll] = useState(0)
   const tasksRef = useRef<TaskView[]>([])
   const taskAttachAtRef = useRef("")
+  const [stash, setStash] = useState<Array<{ text: string; at: number }>>([])
+  const [stashIndex, setStashIndex] = useState(0)
   const [showTodos, setShowTodos] = useState(true)
   const [fullscreen, setFullscreen] = useState(
     options.fullscreen ?? process.env.OPENCONTINUE_FULLSCREEN === "1",
@@ -903,28 +922,24 @@ export function App({ options }: { options: TuiOptions }) {
   useEffect(() => {
     if (options.url || autoStartedRef.current) return
     autoStartedRef.current = true
-    if (!initial.provider || !initial.model) return
+    if (!autoStart || !initial.model) return
 
+    const savedModel = initial.model
     const savedPreset = PROVIDER_PRESETS.find((item) => item.id === initial.provider)
-    if (savedPreset?.needsKey && !initial.apiKey) return
-
     try {
       const selection = createProvider(initial)
-      if (selection.fallback && initial.provider !== "echo") return
-
       setPreset(savedPreset ?? null)
       setApiKey(initial.apiKey ?? "")
       setBaseUrl(initial.baseUrl ?? savedPreset?.baseUrl ?? "")
-      setModel(initial.model)
-      setScreen("loading")
+      setModel(savedModel)
       openLocalSession(
         selection.provider,
-        initial.model,
-        savedPreset?.label ?? initial.provider,
+        savedModel,
+        savedPreset?.label ?? initial.provider ?? "provider",
         options.resume,
       )
     } catch {
-      // Stay on the provider picker.
+      setScreen("provider")
     }
   }, [])
 
@@ -1100,6 +1115,48 @@ export function App({ options }: { options: TuiOptions }) {
       })
   }
 
+  const openStash = () => {
+    if (stash.length === 0) {
+      appendSystem("No stashed prompts.")
+      return
+    }
+    setStashIndex(0)
+    setScreen("stash")
+  }
+
+  const stashDraft = () => {
+    const text = input.trim()
+    if (!text) {
+      openStash()
+      return
+    }
+
+    setStash((items) => [{ text, at: Date.now() }, ...items])
+    setDraft("")
+    appendSystem("Stashed the current prompt. Ctrl+S with an empty prompt restores it.")
+  }
+
+  const chooseStash = () => {
+    const entry = stash[stashIndex]
+    if (!entry) return
+    setDraft(entry.text)
+    setStash((items) => items.filter((_, index) => index !== stashIndex))
+    setStashIndex(0)
+    setScreen("chat")
+  }
+
+  const deleteStash = () => {
+    if (stash.length === 0) return
+    const next = stash.filter((_, index) => index !== stashIndex)
+    setStash(next)
+    if (next.length === 0) {
+      setScreen("chat")
+      appendSystem("Stash is empty.")
+      return
+    }
+    setStashIndex((index) => Math.min(index, next.length - 1))
+  }
+
   const handleCommand = (text: string): boolean => {
     const name = text.split(/\s+/)[0]
     switch (name) {
@@ -1165,6 +1222,9 @@ export function App({ options }: { options: TuiOptions }) {
       case "/tasks":
         openTasks()
         return true
+      case "/stash":
+        openStash()
+        return true
       case "/checkpoints":
         appendSystem(formatCheckpoints(checkpointsRef.current))
         return true
@@ -1221,10 +1281,7 @@ export function App({ options }: { options: TuiOptions }) {
         return true
       }
       case "/status": {
-        const tokens = timeline.reduce(
-          (sum, item) => (item.kind === "usage" ? sum + item.totalTokens : sum),
-          0,
-        )
+        const usage = usageTotals(timeline)
         appendSystem(
           [
             `session: ${sessionRef.current ?? "-"}`,
@@ -1232,8 +1289,22 @@ export function App({ options }: { options: TuiOptions }) {
             `model: ${options.url ? "remote" : model}`,
             `effort: ${reasoningEffort}`,
             `mode: ${modeName(permissionMode)}`,
-            `tokens: ${tokens}`,
+            `tokens: ${usage.total} (in ${usage.input}, out ${usage.output})`,
             `workspace: ${workspace}`,
+          ].join("\n"),
+        )
+        return true
+      }
+      case "/usage": {
+        const usage = usageTotals(timeline)
+        const current = activeRunIdRef.current
+          ? usageTotals(timeline, activeRunIdRef.current).total
+          : 0
+        appendSystem(
+          [
+            `Tokens · ${formatNumber(usage.total)} total`,
+            `input ${formatNumber(usage.input)} · output ${formatNumber(usage.output)} · ${usage.calls} API call${usage.calls === 1 ? "" : "s"}`,
+            `current run: ${formatNumber(current)}`,
           ].join("\n"),
         )
         return true
@@ -1476,6 +1547,11 @@ export function App({ options }: { options: TuiOptions }) {
       return
     }
 
+    if (key.ctrl && character === "s") {
+      if (screen === "chat" && !permission && !historySearch) stashDraft()
+      return
+    }
+
     if (key.ctrl && character === "b") {
       if (screen === "tasks") {
         setScreen("chat")
@@ -1666,6 +1742,21 @@ export function App({ options }: { options: TuiOptions }) {
         stopSelectedTask()
       } else if (!key.ctrl && !key.meta && character.toLowerCase() === "r") {
         openTasks()
+      }
+      return
+    }
+
+    if (screen === "stash") {
+      if (key.escape) {
+        setScreen("chat")
+      } else if (key.upArrow) {
+        setStashIndex((index) => Math.max(0, index - 1))
+      } else if (key.downArrow) {
+        setStashIndex((index) => Math.max(0, Math.min(stash.length - 1, index + 1)))
+      } else if (key.return) {
+        chooseStash()
+      } else if (!key.ctrl && !key.meta && character.toLowerCase() === "d") {
+        deleteStash()
       }
       return
     }
@@ -1882,7 +1973,10 @@ export function App({ options }: { options: TuiOptions }) {
         0,
       )
     : 0
-  const runTokens = Math.round(runChars / 4)
+  const runTokens = activeRunIdRef.current
+    ? usageTotals(timeline, activeRunIdRef.current).total
+    : 0
+  const sessionUsage = usageTotals(timeline)
 
   const todoActive = activeTodo(todos)
   const activity = activityLabel({
@@ -1913,6 +2007,7 @@ export function App({ options }: { options: TuiOptions }) {
   const normalFooter = footerLayout({
     mode: permissionMode,
     branch: workspaceStatus.branch ?? undefined,
+    tokens: sessionUsage.total,
     columns: Math.max(1, columns - 4),
   })
 
@@ -1933,7 +2028,9 @@ export function App({ options }: { options: TuiOptions }) {
           ? "↑/↓ file · PgUp/PgDn scroll · Esc back"
           : screen === "tasks"
             ? "↑/↓ select · PgUp/PgDn scroll · s stop · Esc back"
-            : screen === "provider" || screen === "models" || screen === "sessions"
+            : screen === "stash"
+              ? "↑/↓ select · Enter restore · d delete · Esc back"
+              : screen === "provider" || screen === "models" || screen === "sessions"
           ? "type to filter · ↑/↓ select · Enter confirm · Esc back"
         : screen === "key" || screen === "baseurl"
           ? "Enter submit · Ctrl+C exit"
@@ -1946,7 +2043,6 @@ export function App({ options }: { options: TuiOptions }) {
       : ""
 
   const pickerWindow = Math.max(4, Math.min(12, rows - 6))
-  const rule = "─".repeat(Math.max(1, columns))
 
   const screenBody = (() => {
     if (screen === "provider") {
@@ -2043,6 +2139,26 @@ export function App({ options }: { options: TuiOptions }) {
       )
     }
 
+    if (screen === "stash") {
+      return (
+        <Picker
+          header={`Stashed prompts (${stash.length})`}
+          items={stash.map((entry, index) => {
+            const lines = entry.text.split("\n").length
+            const first = entry.text.split("\n")[0]?.trim() ?? ""
+            return {
+              key: `${entry.at}:${index}`,
+              label: `${first}${lines > 1 ? ` · ${lines} lines` : ""}`,
+              note: formatClock(new Date(entry.at)),
+            }
+          })}
+          selectedIndex={stashIndex}
+          windowSize={Math.min(8, pickerWindow)}
+          emptyText="No stashed prompts."
+        />
+      )
+    }
+
     if (screen === "key") {
       return (
         <>
@@ -2083,12 +2199,29 @@ export function App({ options }: { options: TuiOptions }) {
     }
 
     if (screen === "loading") {
+      const saved = PROVIDER_PRESETS.find((item) => item.id === initial.provider)
       return (
-        <Text wrap="truncate">
-          {options.url
-            ? "Connecting to the OpenContinue server…"
-            : `Loading ${preset?.label ?? "provider"} models…`}
-        </Text>
+        <>
+          <Welcome
+            version={VERSION}
+            model={options.url ? "remote" : (initial.model ?? model)}
+            effort={formatEffort(initial.reasoningEffort)}
+            provider={
+              options.url
+                ? "server"
+                : (preset?.label ?? saved?.label ?? initial.provider ?? "provider")
+            }
+            workspace={workspace}
+            columns={Math.max(20, columns - 4)}
+          />
+          <Box marginTop={1}>
+            <Text dimColor wrap="truncate">
+              {options.url
+                ? "Connecting to the OpenContinue server…"
+                : "Starting session…"}
+            </Text>
+          </Box>
+        </>
       )
     }
 
@@ -2247,7 +2380,7 @@ export function App({ options }: { options: TuiOptions }) {
                   label={activity}
                   state={progress}
                   elapsedMs={activityElapsed}
-                  tokens={runTokens}
+                  tokens={elapsedMs >= 30_000 ? runTokens : 0}
                   effort={effortLabel}
                   columns={columns}
                   tip={spinnerTipRef.current}
@@ -2282,32 +2415,33 @@ export function App({ options }: { options: TuiOptions }) {
               ) : (
                 <>
                   <Box marginTop={1}>
-                    <Text dimColor wrap="truncate">
-                      {rule}
-                    </Text>
-                  </Box>
-
-                  <Prompt
-                    columns={columns}
-                    input={historySearch ? historyQuery : input}
-                    cursor={historySearch ? historyCursor : cursor}
-                    prefix={historySearch ? "search> " : undefined}
-                    menuOpen={menuOpen}
-                    onInput={
-                      historySearch
-                        ? (value, at) => {
-                            setHistoryQuery(value)
-                            setHistoryCursor(at)
-                            setHistorySearchIndex(0)
-                          }
-                        : setDraft
-                    }
-                    onSubmit={historySearch ? chooseHistory : submitInput}
-                  />
-                  <Box>
-                    <Text dimColor wrap="truncate">
-                      {rule}
-                    </Text>
+                    <Box
+                      flexDirection="column"
+                      width={columns}
+                      borderStyle="round"
+                      borderColor={theme.inputBorder}
+                      borderTop={false}
+                      borderLeft={false}
+                      borderRight={false}
+                    >
+                      <Prompt
+                        columns={columns}
+                        input={historySearch ? historyQuery : input}
+                        cursor={historySearch ? historyCursor : cursor}
+                        prefix={historySearch ? "search> " : undefined}
+                        menuOpen={menuOpen}
+                        onInput={
+                          historySearch
+                            ? (value, at) => {
+                                setHistoryQuery(value)
+                                setHistoryCursor(at)
+                                setHistorySearchIndex(0)
+                              }
+                            : setDraft
+                        }
+                        onSubmit={historySearch ? chooseHistory : submitInput}
+                      />
+                    </Box>
                   </Box>
 
                   {menuOpen ? (

@@ -2,6 +2,7 @@ import { glyphs } from "../glyphs.js"
 import { modeName, type PermissionMode } from "../permissions/types.js"
 import { theme } from "../theme.js"
 import { textWidth, truncateToWidth } from "../transcript/format/wrap.js"
+import { formatTokens } from "./format.js"
 
 export function modeLabel(mode: PermissionMode): string {
   const glyph = mode === "auto" ? glyphs.auto : mode === "plan" ? glyphs.plan : glyphs.confirm
@@ -28,12 +29,17 @@ export type FooterLayout = {
 export function footerLayout(options: {
   mode: PermissionMode
   branch?: string
+  tokens?: number
   columns: number
 }): FooterLayout {
   const left = modeLabel(options.mode)
-  const rightParts = [options.branch, `${glyphs.approval} help`].filter((part): part is string =>
-    Boolean(part),
-  )
+  const rightParts = [
+    options.branch,
+    options.tokens && options.tokens > 0
+      ? `${formatTokens(options.tokens)} tokens`
+      : undefined,
+    `${glyphs.approval} help`,
+  ].filter((part): part is string => Boolean(part))
 
   const right = () => rightParts.join(" · ")
   const fits = () => textWidth(left) + 2 + textWidth(right()) <= options.columns

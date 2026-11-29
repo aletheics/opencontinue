@@ -348,6 +348,39 @@ async function fakeBackgroundProvider(
   return { server, url: `http://127.0.0.1:${address.port}/v1` }
 }
 
+async function fakeUsageProvider(): Promise<{ server: http.Server; url: string }> {
+  const server = http.createServer((request, response) => {
+    if (request.url === "/v1/models") {
+      response.writeHead(200, { "content-type": "application/json" })
+      response.end(JSON.stringify({ data: [{ id: "gpt-6.2" }] }))
+      return
+    }
+
+    if (request.url === "/v1/chat/completions") {
+      response.writeHead(200, { "content-type": "text/event-stream" })
+      response.write(
+        `data: ${JSON.stringify({ choices: [{ delta: { content: "used tokens" } }] })}\n\n`,
+      )
+      response.write(
+        `data: ${JSON.stringify({
+          choices: [],
+          usage: { prompt_tokens: 120, completion_tokens: 30, total_tokens: 150 },
+        })}\n\n`,
+      )
+      response.end("data: [DONE]\n\n")
+      return
+    }
+
+    response.writeHead(404)
+    response.end()
+  })
+
+  server.listen(0, "127.0.0.1")
+  await once(server, "listening")
+  const address = server.address() as AddressInfo
+  return { server, url: `http://127.0.0.1:${address.port}/v1` }
+}
+
 async function fakeFailingBashProvider(): Promise<{
   server: http.Server
   url: string
@@ -626,6 +659,82 @@ describe("TUI", () => {
     expect(frame).not.toContain("line 1")
     view.unmount()
   })
+
+  it("starts a configured provider without flashing the picker", async () => {
+    saveProviderConfig({ provider: "echo", model: "echo" })
+
+    const { lastFrame, frames, unmount } = render(<App options={{}} />)
+
+    try {
+      await ready(lastFrame)
+      expect(output(frames)).not.toContain("Select a provider")
+      expect(output(frames)).not.toContain("Select a model")
+      expect(output(frames)).toContain("Starting session…")
+      expect(lastFrame()).toContain("Echo (offline)")
+    } finally {
+      unmount()
+    }
+  }, 20000)
+
+  it("uses provider-reported token usage in the footer and /usage", async () => {
+    const { server, url } = await fakeUsageProvider()
+    saveProviderConfig({ provider: "openai", baseUrl: url, model: "gpt-6.2" })
+    saveAuthConfig({ keys: { openai: "test" } })
+
+    const { stdin, lastFrame, frames, unmount } = render(<App options={{}} />)
+
+    try {
+      await ready(lastFrame)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      stdin.write("count tokens")
+      await vi.waitFor(() => expect(lastFrame()).toContain("› count tokens"))
+      stdin.write("\r")
+
+      await vi.waitFor(() => expect(output(frames)).toContain("used tokens"), {
+        timeout: 5000,
+      })
+      await vi.waitFor(() => expect(lastFrame()).toContain("150 tokens"))
+
+      stdin.write("/usage")
+      await vi.waitFor(() => expect(lastFrame()).toContain("› /usage"))
+      stdin.write("\r")
+      await vi.waitFor(() =>
+        expect(output(frames)).toContain("Tokens · 150 total"),
+      )
+      expect(output(frames)).toContain("input 120 · output 30 · 1 API call")
+    } finally {
+      unmount()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }, 20000)
+
+  it("stashes and restores the prompt with ctrl+s", async () => {
+    saveProviderConfig({ provider: "echo", model: "echo" })
+
+    const { stdin, lastFrame, frames, unmount } = render(<App options={{}} />)
+
+    try {
+      await ready(lastFrame)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      stdin.write("draft prompt")
+      await vi.waitFor(() => expect(lastFrame()).toContain("› draft prompt"))
+
+      stdin.write("\u0013")
+      await vi.waitFor(() =>
+        expect(output(frames)).toContain("Stashed the current prompt"),
+      )
+      expect(lastFrame()).not.toContain("› draft prompt")
+
+      stdin.write("\u0013")
+      await vi.waitFor(() => expect(lastFrame()).toContain("Stashed prompts (1)"))
+      expect(lastFrame()).toContain("draft prompt")
+
+      stdin.write("\r")
+      await vi.waitFor(() => expect(lastFrame()).toContain("› draft prompt"))
+    } finally {
+      unmount()
+    }
+  }, 20000)
 
   it("shows providers before asking for a key", () => {
     const { lastFrame, unmount } = render(<App options={{ readonly: true }} />)

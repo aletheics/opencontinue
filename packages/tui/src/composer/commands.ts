@@ -13,11 +13,13 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   { name: "/reasoning", description: "cycle reasoning effort" },
   { name: "/diff", description: "show working tree changes" },
   { name: "/tasks", description: "background shell tasks" },
+  { name: "/stash", description: "stashed prompts" },
   { name: "/checkpoints", description: "list run checkpoints" },
   { name: "/rewind", description: "fork from a checkpoint" },
   { name: "/permissions", description: "show permission rules" },
   { name: "/tui", description: "switch default or fullscreen renderer" },
   { name: "/status", description: "session status" },
+  { name: "/usage", description: "token usage" },
   { name: "/exit", description: "quit" },
 ]
 
@@ -27,6 +29,7 @@ const KEY_HELP = [
   "Ctrl+O     expanded transcript",
   "Ctrl+B     background the running command / open tasks",
   "!command   run a shell command without the model",
+  "Ctrl+S     stash / restore the prompt",
   "Ctrl+T     show or hide the model task list",
   "PgUp/PgDn  scroll the fullscreen transcript",
   "Ctrl+R     search input history",
