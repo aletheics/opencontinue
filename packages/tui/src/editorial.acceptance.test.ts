@@ -167,7 +167,8 @@ describe("editorial acceptance", () => {
         columns: columns - 4,
       })
       expect(footer.left).toBe("⟳ Auto")
-      expect(footer.center).toBe("main")
+      expect(footer.branch).toBe("main")
+      expect(footer.center).toBe("")
       expect(footer.right).toBe("? help")
     }
   })

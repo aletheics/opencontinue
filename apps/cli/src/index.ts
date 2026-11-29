@@ -139,7 +139,7 @@ async function withServer(
   }
 
   const port = Number(options.port ?? process.env.OPENCONTINUE_PORT ?? 8787)
-  const workspace = process.env.INIT_CWD ?? process.cwd()
+  const workspace = process.env.OPENCONTINUE_WORKSPACE ?? process.env.INIT_CWD ?? process.cwd()
   const store = createSessionStore({ workspace })
   const running = startServer({ store, port, permissionMode: mode, workspace })
   console.log(`embedded server on http://127.0.0.1:${running.port}`)
@@ -236,7 +236,7 @@ async function serveCommand(options: {
     : options.plan || options.readonly
       ? "plan"
       : undefined
-  const workspace = process.env.INIT_CWD ?? process.cwd()
+  const workspace = process.env.OPENCONTINUE_WORKSPACE ?? process.env.INIT_CWD ?? process.cwd()
   const store = createSessionStore({ workspace })
   const running = startServer({
     store,
@@ -280,7 +280,7 @@ function collect(value: string, previous: string[] = []): string[] {
 }
 
 async function checkCommand(options: CheckCommandOptions): Promise<void> {
-  const repo = process.env.INIT_CWD ?? process.cwd()
+  const repo = process.env.OPENCONTINUE_WORKSPACE ?? process.env.INIT_CWD ?? process.cwd()
   const base = await resolveBase(repo, options.base ?? "main")
   const selection = createProvider(resolveProviderSettings())
 
@@ -477,7 +477,7 @@ program
       token?: string
     }) => {
       const checks = await runDoctor({
-        workspace: process.env.INIT_CWD ?? process.cwd(),
+        workspace: process.env.OPENCONTINUE_WORKSPACE ?? process.env.INIT_CWD ?? process.cwd(),
         url: options.url ? String(program.opts().url ?? options.url) : undefined,
         token:
           options.token ??

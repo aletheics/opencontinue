@@ -17,13 +17,14 @@ export function modeTint(mode: PermissionMode): string | undefined {
 }
 
 export type FooterLayout = {
+  branch: string
   left: string
   center: string
   right: string
 }
 
 /**
- * Three-group status strip: mode on the left, branch and tokens in the
+ * Three-group status strip: branch and mode on the left, tokens in the
  * middle, help on the right. The groups are spread apart instead of chained
  * into one dense string. Help drops first, then tokens, then branch, then the
  * mode is clipped, so narrow terminals never wrap or collide.
@@ -35,8 +36,8 @@ export function footerLayout(options: {
   columns: number
 }): FooterLayout {
   const left = modeLabel(options.mode)
+  let branch = options.branch ?? ""
   const centerParts = [
-    options.branch,
     options.tokens && options.tokens > 0
       ? `↓ ${formatTokens(options.tokens)} tokens`
       : undefined,
@@ -46,18 +47,25 @@ export function footerLayout(options: {
   const center = () => centerParts.join(" · ")
   const right = () => (showHelp ? `${glyphs.approval} help` : "")
   const fits = () =>
-    textWidth(left) + 2 + textWidth(center()) + 2 + textWidth(right()) <=
+    (branch ? textWidth(branch) + 2 : 0) +
+      textWidth(left) +
+      2 +
+      textWidth(center()) +
+      2 +
+      textWidth(right()) <=
     options.columns
 
   while (!fits()) {
     if (showHelp) showHelp = false
     else if (centerParts.length > 0) centerParts.pop()
+    else if (branch) branch = ""
     else break
   }
 
-  if (fits()) return { left, center: center(), right: right() }
+  if (fits()) return { branch, left, center: center(), right: right() }
 
   return {
+    branch: "",
     left: truncateToWidth(left, Math.max(1, options.columns)),
     center: "",
     right: "",

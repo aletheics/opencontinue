@@ -111,6 +111,7 @@ import { formatClock, formatDuration, formatNumber } from "./status/format.js"
 import { usageTotals } from "./status/usage.js"
 import { pickSpinnerTip } from "./status/spinner.js"
 import { theme } from "./theme.js"
+import { setTerminalTitle } from "./terminal/title.js"
 import {
   reduceTimeline,
   type AssistantTimelineItem,
@@ -166,7 +167,13 @@ export function App({ options }: { options: TuiOptions }) {
   const [reasoningLevels, setReasoningLevels] = useState<
     readonly ReasoningEffort[]
   >([])
-  const workspace = useMemo(() => process.env.INIT_CWD ?? process.cwd(), [])
+  const workspace = useMemo(
+    () =>
+      process.env.OPENCONTINUE_WORKSPACE ??
+      process.env.INIT_CWD ??
+      process.cwd(),
+    [],
+  )
   const workspaceStatus = useMemo(() => workspaceInfo(workspace), [workspace])
   const autoStart = useMemo(() => {
     if (options.url) return false
@@ -2037,6 +2044,10 @@ export function App({ options }: { options: TuiOptions }) {
           : screen === "loading"
             ? "Loading…"
             : "Ctrl+C exit"
+  const footerBranch =
+    screen === "chat" && !transcriptMode && !menuHint && !permission
+      ? normalFooter.branch
+      : ""
   const footerCenter =
     screen === "chat" && !transcriptMode && !menuHint && !permission
       ? normalFooter.center
@@ -2497,9 +2508,20 @@ export function App({ options }: { options: TuiOptions }) {
           )}
 
           <Box marginTop={1} paddingX={2} overflow="hidden">
-            <Text color={footerTint} dimColor={footerTint === undefined} wrap="truncate">
-              {footerLeftText}
-            </Text>
+            <Box flexShrink={0}>
+              {footerBranch ? (
+                <Text dimColor wrap="truncate">
+                  {footerBranch} ·{" "}
+                </Text>
+              ) : null}
+              <Text
+                color={footerTint}
+                dimColor={footerTint === undefined}
+                wrap="truncate"
+              >
+                {footerLeftText}
+              </Text>
+            </Box>
             <Box flexGrow={1} justifyContent="center" overflow="hidden">
               {footerCenter ? (
                 <Text dimColor wrap="truncate">
@@ -2520,8 +2542,18 @@ export function App({ options }: { options: TuiOptions }) {
 }
 
 export async function runTui(options: TuiOptions = {}): Promise<void> {
-  const instance = render(<App options={options} />, {
-    kittyKeyboard: { mode: "auto" },
-  })
-  await instance.waitUntilExit()
+  const workspace =
+    process.env.OPENCONTINUE_WORKSPACE ??
+    process.env.INIT_CWD ??
+    process.cwd()
+  const restoreTitle = setTerminalTitle(workspace)
+
+  try {
+    const instance = render(<App options={options} />, {
+      kittyKeyboard: { mode: "auto" },
+    })
+    await instance.waitUntilExit()
+  } finally {
+    restoreTitle()
+  }
 }

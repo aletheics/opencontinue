@@ -188,5 +188,5 @@ export function doctorExitCode(checks: DoctorCheck[]): number {
 }
 
 export function defaultWorkspace(): string {
-  return process.env.INIT_CWD ?? process.cwd()
+  return process.env.OPENCONTINUE_WORKSPACE ?? process.env.INIT_CWD ?? process.cwd()
 }

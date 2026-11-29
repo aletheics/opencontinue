@@ -1,0 +1,62 @@
+import path from "node:path"
+
+function clean(value: string, max = 80): string {
+  return value
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max)
+}
+
+/** Product title for the terminal tab: an OpenContinue mark plus folder. */
+export function terminalTitle(workspace: string): string {
+  const folder = path.basename(path.resolve(workspace)) || "workspace"
+  return `◈ OpenContinue · ${clean(folder, 48)}`
+}
+
+/** OSC 1 names the tab icon; OSC 2 names the tab. */
+export function terminalTitleSequence(title: string): string {
+  const safe = clean(title)
+  return `\x1b]1;${safe}\x07\x1b]2;${safe}\x07`
+}
+
+export type TerminalTitleStream = {
+  isTTY?: boolean
+  write(chunk: string): unknown
+}
+
+/**
+ * Set the tab title and process name while the TUI runs. Returns a restore
+ * function that leaves the folder name behind for the shell prompt.
+ */
+export function setTerminalTitle(
+  workspace: string,
+  options: {
+    stream?: TerminalTitleStream
+    env?: NodeJS.ProcessEnv
+    title?: string
+  } = {},
+): () => void {
+  const stream = options.stream ?? process.stdout
+  const env = options.env ?? process.env
+  if (!stream.isTTY || env.OPENCONTINUE_NO_TITLE === "1") return () => {}
+
+  const previous = process.title
+  const title = options.title ?? terminalTitle(workspace)
+  const folder = path.basename(path.resolve(workspace)) || "Terminal"
+  stream.write(terminalTitleSequence(title))
+  try {
+    process.title = "OpenContinue"
+  } catch {
+    // Some platforms do not allow changing the process title.
+  }
+
+  return () => {
+    stream.write(terminalTitleSequence(folder))
+    try {
+      process.title = previous
+    } catch {
+      // Ignore platforms that reject process.title.
+    }
+  }
+}
