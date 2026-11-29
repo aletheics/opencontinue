@@ -99,6 +99,26 @@ async function fixture(options: {
     if (url.pathname === "/v1/workspace/files") {
       return json({ files: ["src/app.ts", "src/"] })
     }
+    if (url.pathname === `/v1/sessions/${sessionId}/tasks`) {
+      return json({
+        tasks: [
+          {
+            id: "task-1",
+            command: "npm run dev",
+            cwd: "/workspace",
+            status: "running",
+            startedAt: "2026-01-01T00:00:00.000Z",
+            output: "ready",
+          },
+        ],
+      })
+    }
+    if (
+      url.pathname === `/v1/sessions/${sessionId}/tasks/task-1/stop` &&
+      request.method === "POST"
+    ) {
+      return json({ stopped: true })
+    }
     if (url.pathname === `/v1/sessions/${sessionId}/messages`) {
       return json({ accepted: true }, 202)
     }
@@ -153,6 +173,17 @@ describe("HttpSessionClient", () => {
     await expect(
       client.workspaceFiles({ includeDirectories: true, limit: 10 }),
     ).resolves.toEqual(["src/app.ts", "src/"])
+    await expect(client.listTasks(sessionId)).resolves.toEqual([
+      {
+        id: "task-1",
+        command: "npm run dev",
+        cwd: "/workspace",
+        status: "running",
+        startedAt: "2026-01-01T00:00:00.000Z",
+        output: "ready",
+      },
+    ])
+    await expect(client.stopTask(sessionId, "task-1")).resolves.toBe(true)
     await expect(client.sendMessage(sessionId, "hello")).resolves.toBeUndefined()
     await expect(client.abort(sessionId)).resolves.toBeUndefined()
     await expect(client.resolvePermission(sessionId, "request-1", true)).resolves.toBeUndefined()
@@ -179,6 +210,11 @@ describe("HttpSessionClient", () => {
     expect(requests).toContainEqual({
       method: "POST",
       path: `/v1/sessions/${sessionId}/abort`,
+      body: "{}",
+    })
+    expect(requests).toContainEqual({
+      method: "POST",
+      path: `/v1/sessions/${sessionId}/tasks/task-1/stop`,
       body: "{}",
     })
     expect(requests).toContainEqual({

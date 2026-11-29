@@ -19,14 +19,31 @@ export {
 
 export type ToolCapability = "read" | "write" | "execute"
 
+export type BackgroundTaskStart = {
+  sessionId: string
+  command: string
+  cwd: string
+  env?: NodeJS.ProcessEnv
+  runId?: string
+  callId?: string
+}
+
+export type BackgroundTaskStarter = {
+  start(input: BackgroundTaskStart): { id: string }
+}
+
 export type ToolContext = {
   workspace: string
   sessionId: string
+  runId?: string
+  callId?: string
   signal?: AbortSignal
   /** Sanitized child-process environment; defaults to process.env. */
   env?: NodeJS.ProcessEnv
   /** Absolute roots a shell command must not reference. */
   blockedPaths?: readonly string[]
+  /** Present when the transport can own tasks that outlive the tool call. */
+  background?: BackgroundTaskStarter
 }
 
 export type ToolOutput =
@@ -38,6 +55,8 @@ export type ToolOutput =
       failed?: boolean
       exitCode?: number | null
       timedOut?: boolean
+      /** Set when this call started a task instead of waiting for it. */
+      backgroundTaskId?: string
     }
 
 export type ToolPreview = {
@@ -70,6 +89,7 @@ export type ToolExecution =
       failed?: boolean
       exitCode?: number | null
       timedOut?: boolean
+      backgroundTaskId?: string
       authorization?: AuthorizationReason
     }
   | { ok: false; error: string }
@@ -411,6 +431,12 @@ const bashInput = z.object({
   command: z.string().min(1).describe("Shell command to run"),
   cwd: z.string().optional().describe("Working directory, defaults to the workspace root"),
   timeoutMs: z.number().int().positive().max(600_000).optional().describe("Timeout in milliseconds"),
+  background: z
+    .boolean()
+    .optional()
+    .describe(
+      "Start the command as a background task and return immediately. Use for dev servers, watchers, and long builds.",
+    ),
 })
 
 const todoStatus = z.enum(["pending", "in_progress", "completed"])
@@ -501,11 +527,30 @@ export const bashTool: Tool = {
   capability: "execute",
   input: bashInput,
   async execute(raw, context) {
-    const { command, cwd = ".", timeoutMs = 120_000 } = bashInput.parse(raw)
+    const { command, cwd = ".", timeoutMs = 120_000, background = false } =
+      bashInput.parse(raw)
     const workdir = await resolveInside(context.workspace, cwd)
 
     if (context.signal?.aborted) throw new Error("Aborted")
     assertAllowedCommand(command, workdir, context.blockedPaths ?? [])
+
+    if (background) {
+      if (!context.background) {
+        throw new Error("Background tasks are not available in this transport")
+      }
+      const task = context.background.start({
+        sessionId: context.sessionId,
+        command,
+        cwd: workdir,
+        env: context.env,
+        runId: context.runId,
+        callId: context.callId,
+      })
+      return {
+        output: `Background task ${task.id} started: ${command}\nUse /tasks to view output or stop it.`,
+        backgroundTaskId: task.id,
+      }
+    }
 
     const shell = resolveShell(command)
     const maxBytes = MAX_OUTPUT_CHARS * 4
@@ -681,6 +726,9 @@ export class ToolRegistry {
         ...(result.failed ? { failed: true } : {}),
         ...(result.exitCode === undefined ? {} : { exitCode: result.exitCode }),
         ...(result.timedOut ? { timedOut: true } : {}),
+        ...(result.backgroundTaskId === undefined
+          ? {}
+          : { backgroundTaskId: result.backgroundTaskId }),
         ...(authorization === undefined ? {} : { authorization }),
       }
     } catch (error) {

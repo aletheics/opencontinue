@@ -94,8 +94,35 @@ export const SessionEvent = z.discriminatedUnion("type", [
     failed: z.boolean().optional(),
     exitCode: z.number().int().nullable().optional(),
     timedOut: z.boolean().optional(),
+    /** Set when this tool call started a background task. */
+    backgroundTaskId: z.string().optional(),
     /** Recorded by the broker when a tool ran without prompting. */
     authorization: AuthorizationReason.optional(),
+  }),
+  z.object({
+    ...eventBase,
+    type: z.literal("task.started"),
+    taskId: z.string(),
+    command: z.string(),
+    cwd: z.string(),
+    runId: z.string().optional(),
+    callId: z.string().optional(),
+  }),
+  z.object({
+    ...eventBase,
+    type: z.literal("task.output"),
+    taskId: z.string(),
+    chunk: z.string(),
+  }),
+  z.object({
+    ...eventBase,
+    type: z.literal("task.completed"),
+    taskId: z.string(),
+    exitCode: z.number().int().nullable().optional(),
+    failed: z.boolean().optional(),
+    timedOut: z.boolean().optional(),
+    stopped: z.boolean().optional(),
+    error: z.string().optional(),
   }),
   z.object({
     ...eventBase,
@@ -137,6 +164,37 @@ export const WorkspaceFilesResponse = z.object({
   files: z.array(z.string()),
 })
 export type WorkspaceFilesResponse = z.infer<typeof WorkspaceFilesResponse>
+
+export const BackgroundTaskStatus = z.enum([
+  "running",
+  "completed",
+  "failed",
+  "stopped",
+])
+export type BackgroundTaskStatus = z.infer<typeof BackgroundTaskStatus>
+
+/** Bounded, display-ready state for one background shell task. */
+export const BackgroundTaskSnapshot = z.object({
+  id: z.string(),
+  command: z.string(),
+  cwd: z.string(),
+  status: BackgroundTaskStatus,
+  startedAt: z.string(),
+  endedAt: z.string().optional(),
+  exitCode: z.number().int().nullable().optional(),
+  output: z.string(),
+})
+export type BackgroundTaskSnapshot = z.infer<typeof BackgroundTaskSnapshot>
+
+export const BackgroundTasksResponse = z.object({
+  tasks: z.array(BackgroundTaskSnapshot),
+})
+export type BackgroundTasksResponse = z.infer<typeof BackgroundTasksResponse>
+
+export const StopTaskResponse = z.object({
+  stopped: z.boolean(),
+})
+export type StopTaskResponse = z.infer<typeof StopTaskResponse>
 
 export const ForkSessionRequest = z.object({
   atSeq: z.number().int().nonnegative().optional(),

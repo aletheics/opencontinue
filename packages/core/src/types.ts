@@ -37,9 +37,28 @@ export type EventDraft =
       failed?: boolean
       exitCode?: number | null
       timedOut?: boolean
+      backgroundTaskId?: string
       authorization?: AuthorizationReason
     }
   | { type: "tool.failed"; runId: string; callId: string; error: string }
+  | {
+      type: "task.started"
+      taskId: string
+      command: string
+      cwd: string
+      runId?: string
+      callId?: string
+    }
+  | { type: "task.output"; taskId: string; chunk: string }
+  | {
+      type: "task.completed"
+      taskId: string
+      exitCode?: number | null
+      failed?: boolean
+      timedOut?: boolean
+      stopped?: boolean
+      error?: string
+    }
   | {
       type: "permission.requested"
       requestId: string

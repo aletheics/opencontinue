@@ -266,6 +266,7 @@ export class SqliteSessionStore implements SessionStore {
     for (const session of this.list()) {
       const openRuns = new Map<string, boolean>()
       const pendingPermissions = new Map<string, boolean>()
+      const openTasks = new Map<string, boolean>()
 
       for (const event of this.events(session.id)) {
         if (event.type === "run.started") openRuns.set(event.runId, true)
@@ -275,7 +276,24 @@ export class SqliteSessionStore implements SessionStore {
           pendingPermissions.set(event.requestId, true)
         } else if (event.type === "permission.resolved") {
           pendingPermissions.delete(event.requestId)
+        } else if (event.type === "task.started") {
+          openTasks.set(event.taskId, true)
+        } else if (event.type === "task.completed") {
+          openTasks.set(event.taskId, false)
         }
+      }
+
+      // A background process cannot survive a restart. Close its task so
+      // replay does not show a permanently running command.
+      for (const [taskId, running] of openTasks) {
+        if (!running) continue
+        this.append(session.id, {
+          type: "task.completed",
+          taskId,
+          stopped: true,
+          failed: true,
+          error: "Recovered after restart",
+        })
       }
 
       // A prompt cannot be answered after a restart. Close it before the run

@@ -1,11 +1,14 @@
 import {
   SessionEvent as SessionEventSchema,
+  type BackgroundTaskSnapshot,
+  type BackgroundTasksResponse,
   type PermissionMode,
   type PermissionPolicy,
   type ReasoningEffort,
   type SessionEvent,
   type SessionSnapshot,
   type SessionSummary,
+  type StopTaskResponse,
   type WorkspaceFilesResponse,
 } from "@opencontinue/protocol"
 
@@ -79,6 +82,10 @@ export interface OpenContinueClient {
     atSeq?: number,
     title?: string,
   ): Promise<SessionSnapshot>
+  /** List background shell tasks owned by the transport. */
+  listTasks?(sessionId: string): Promise<BackgroundTaskSnapshot[]>
+  /** Stop a running background task. */
+  stopTask?(sessionId: string, taskId: string): Promise<boolean>
   subscribe(
     sessionId: string,
     after: number,
@@ -218,6 +225,21 @@ export class HttpSessionClient implements OpenContinueClient {
 
   async getSession(sessionId: string): Promise<SessionSnapshot> {
     return this.request(`/v1/sessions/${encodeURIComponent(sessionId)}`)
+  }
+
+  async listTasks(sessionId: string): Promise<BackgroundTaskSnapshot[]> {
+    const response = await this.request<BackgroundTasksResponse>(
+      `/v1/sessions/${encodeURIComponent(sessionId)}/tasks`,
+    )
+    return response.tasks
+  }
+
+  async stopTask(sessionId: string, taskId: string): Promise<boolean> {
+    const response = await this.request<StopTaskResponse>(
+      `/v1/sessions/${encodeURIComponent(sessionId)}/tasks/${encodeURIComponent(taskId)}/stop`,
+      { method: "POST", body: "{}" },
+    )
+    return response.stopped
   }
 
   async workspaceFiles(options: {

@@ -1,4 +1,9 @@
 export { DEFAULT_SYSTEM_PROMPT, runAgent, type RunAgentOptions } from "./agent.js"
+export {
+  BackgroundTaskManager,
+  type BackgroundTaskManagerOptions,
+  type BackgroundTaskView,
+} from "./background.js"
 export { projectHistory } from "./history.js"
 export {
   normalizePermissionMode,

@@ -10,6 +10,7 @@ import type {
 } from "@opencontinue/providers"
 import type { PermissionGate, ToolRegistry } from "@opencontinue/tools"
 
+import type { BackgroundTaskManager } from "./background.js"
 import { projectHistory } from "./history.js"
 
 export const DEFAULT_SYSTEM_PROMPT =
@@ -32,6 +33,8 @@ export type RunAgentOptions = {
   env?: NodeJS.ProcessEnv
   /** Absolute roots shell commands must not reference. */
   blockedPaths?: readonly string[]
+  /** Owns shell tasks that outlive the tool call. */
+  backgroundTasks?: BackgroundTaskManager
 }
 
 /**
@@ -124,9 +127,12 @@ export async function runAgent(options: RunAgentOptions): Promise<void> {
           {
             workspace,
             sessionId,
+            runId,
+            callId: call.id,
             signal,
             env: options.env,
             blockedPaths: options.blockedPaths,
+            background: options.backgroundTasks,
           },
           permissions,
         )
@@ -142,6 +148,9 @@ export async function runAgent(options: RunAgentOptions): Promise<void> {
             ...(result.failed ? { failed: true } : {}),
             ...(result.exitCode === undefined ? {} : { exitCode: result.exitCode }),
             ...(result.timedOut ? { timedOut: true } : {}),
+            ...(result.backgroundTaskId === undefined
+              ? {}
+              : { backgroundTaskId: result.backgroundTaskId }),
             ...(result.authorization === undefined ? {} : { authorization: result.authorization }),
           })
           history.push({ role: "tool", toolCallId: call.id, content: result.output })

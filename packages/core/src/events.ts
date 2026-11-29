@@ -58,6 +58,9 @@ export function buildEvent(
         ...(draft.failed === undefined ? {} : { failed: draft.failed }),
         ...(draft.exitCode === undefined ? {} : { exitCode: draft.exitCode }),
         ...(draft.timedOut === undefined ? {} : { timedOut: draft.timedOut }),
+        ...(draft.backgroundTaskId === undefined
+          ? {}
+          : { backgroundTaskId: draft.backgroundTaskId }),
         ...(draft.authorization === undefined
           ? {}
           : { authorization: draft.authorization }),
@@ -69,6 +72,34 @@ export function buildEvent(
         runId: draft.runId,
         callId: draft.callId,
         error: draft.error,
+      }
+    case "task.started":
+      return {
+        ...base,
+        type: draft.type,
+        taskId: draft.taskId,
+        command: draft.command,
+        cwd: draft.cwd,
+        ...(draft.runId === undefined ? {} : { runId: draft.runId }),
+        ...(draft.callId === undefined ? {} : { callId: draft.callId }),
+      }
+    case "task.output":
+      return {
+        ...base,
+        type: draft.type,
+        taskId: draft.taskId,
+        chunk: draft.chunk,
+      }
+    case "task.completed":
+      return {
+        ...base,
+        type: draft.type,
+        taskId: draft.taskId,
+        ...(draft.exitCode === undefined ? {} : { exitCode: draft.exitCode }),
+        ...(draft.failed === undefined ? {} : { failed: draft.failed }),
+        ...(draft.timedOut === undefined ? {} : { timedOut: draft.timedOut }),
+        ...(draft.stopped === undefined ? {} : { stopped: draft.stopped }),
+        ...(draft.error === undefined ? {} : { error: draft.error }),
       }
     case "permission.requested":
       return {
@@ -139,6 +170,9 @@ export function draftOf(event: SessionEvent): EventDraft | null {
         ...(event.failed === undefined ? {} : { failed: event.failed }),
         ...(event.exitCode === undefined ? {} : { exitCode: event.exitCode }),
         ...(event.timedOut === undefined ? {} : { timedOut: event.timedOut }),
+        ...(event.backgroundTaskId === undefined
+          ? {}
+          : { backgroundTaskId: event.backgroundTaskId }),
         ...(event.authorization === undefined
           ? {}
           : { authorization: event.authorization }),
@@ -149,6 +183,31 @@ export function draftOf(event: SessionEvent): EventDraft | null {
         runId: event.runId,
         callId: event.callId,
         error: event.error,
+      }
+    case "task.started":
+      return {
+        type: event.type,
+        taskId: event.taskId,
+        command: event.command,
+        cwd: event.cwd,
+        ...(event.runId === undefined ? {} : { runId: event.runId }),
+        ...(event.callId === undefined ? {} : { callId: event.callId }),
+      }
+    case "task.output":
+      return {
+        type: event.type,
+        taskId: event.taskId,
+        chunk: event.chunk,
+      }
+    case "task.completed":
+      return {
+        type: event.type,
+        taskId: event.taskId,
+        ...(event.exitCode === undefined ? {} : { exitCode: event.exitCode }),
+        ...(event.failed === undefined ? {} : { failed: event.failed }),
+        ...(event.timedOut === undefined ? {} : { timedOut: event.timedOut }),
+        ...(event.stopped === undefined ? {} : { stopped: event.stopped }),
+        ...(event.error === undefined ? {} : { error: event.error }),
       }
     case "permission.requested":
       return {

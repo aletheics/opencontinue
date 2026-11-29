@@ -6,12 +6,14 @@ import {
 } from "@opencontinue/client"
 import type { SessionStore } from "@opencontinue/core"
 import type {
+  BackgroundTaskSnapshot,
   SessionEvent,
   SessionSnapshot,
   SessionSummary,
 } from "@opencontinue/protocol"
 import type { ChatProvider, ReasoningEffort } from "@opencontinue/providers"
 import {
+  BackgroundTaskManager,
   DEFAULT_SYSTEM_PROMPT,
   loadProjectConfig,
   PermissionBroker,
@@ -44,6 +46,7 @@ export class LocalSessionClient implements OpenContinueClient {
   private readonly systemPrompt: string
   private readonly tools: ToolRegistry
   private readonly permissions: PermissionBroker
+  private readonly backgroundTasks: BackgroundTaskManager
   private reasoningEffort: ReasoningEffort
   private readonly subscriptions = new Set<() => void>()
   private readonly activeRuns = new Map<string, AbortController>()
@@ -70,6 +73,7 @@ export class LocalSessionClient implements OpenContinueClient {
         deny: project.deny,
       },
     )
+    this.backgroundTasks = new BackgroundTaskManager(options.store)
   }
 
   setProvider(provider: ChatProvider): void {
@@ -154,6 +158,7 @@ export class LocalSessionClient implements OpenContinueClient {
       systemPrompt: this.systemPrompt,
       reasoningEffort: this.reasoningEffort,
       signal: controller.signal,
+      backgroundTasks: this.backgroundTasks,
     }).finally(() => {
       if (this.activeRuns.get(sessionId) === controller) this.activeRuns.delete(sessionId)
     })
@@ -163,6 +168,25 @@ export class LocalSessionClient implements OpenContinueClient {
     if (!this.store.get(sessionId)) throw new ClientHttpError(404, "session not found")
     this.activeRuns.get(sessionId)?.abort()
     this.activeRuns.delete(sessionId)
+  }
+
+  async listTasks(sessionId: string): Promise<BackgroundTaskSnapshot[]> {
+    if (!this.store.get(sessionId)) throw new ClientHttpError(404, "session not found")
+    return this.backgroundTasks.list(sessionId).map((task) => ({
+      id: task.id,
+      command: task.command,
+      cwd: task.cwd,
+      status: task.status,
+      startedAt: task.startedAt,
+      ...(task.endedAt === undefined ? {} : { endedAt: task.endedAt }),
+      ...(task.exitCode === undefined ? {} : { exitCode: task.exitCode }),
+      output: task.output,
+    }))
+  }
+
+  async stopTask(sessionId: string, taskId: string): Promise<boolean> {
+    if (!this.store.get(sessionId)) throw new ClientHttpError(404, "session not found")
+    return this.backgroundTasks.stop(sessionId, taskId)
   }
 
   async resolvePermission(
@@ -224,6 +248,7 @@ export class LocalSessionClient implements OpenContinueClient {
     this.subscriptions.clear()
     for (const controller of this.activeRuns.values()) controller.abort()
     this.activeRuns.clear()
+    this.backgroundTasks.close()
   }
 
   private snapshot(sessionId: string): SessionSnapshot {

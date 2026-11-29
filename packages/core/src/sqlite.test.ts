@@ -67,6 +67,31 @@ describe("SqliteSessionStore", () => {
     reopened.close()
   })
 
+  it("closes a running background task on reopen", async () => {
+    const file = await makeDbPath()
+    const store = new SqliteSessionStore(file)
+    const session = store.create()
+
+    store.append(session.id, {
+      type: "task.started",
+      taskId: "task-1",
+      command: "npm run dev",
+      cwd: ".",
+    })
+    store.close()
+
+    const reopened = new SqliteSessionStore(file)
+    const completed = reopened
+      .events(session.id)
+      .find((event) => event.type === "task.completed")
+    expect(completed).toMatchObject({
+      taskId: "task-1",
+      stopped: true,
+      failed: true,
+    })
+    reopened.close()
+  })
+
   it("closes a pending permission request on reopen", async () => {
     const file = await makeDbPath()
     const store = new SqliteSessionStore(file)

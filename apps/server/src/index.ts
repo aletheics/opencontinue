@@ -19,6 +19,7 @@ import {
 } from "@opencontinue/config"
 import { createProvider, type ChatProvider } from "@opencontinue/providers"
 import {
+  BackgroundTaskManager,
   DEFAULT_SYSTEM_PROMPT,
   loadProjectConfig,
   PermissionBroker,
@@ -48,6 +49,8 @@ export type StartServerOptions = {
   token?: string
   /** Exact browser origins allowed in addition to same-host requests. */
   cors?: string[]
+  /** Owns background shell tasks; created from the store when omitted. */
+  backgroundTasks?: BackgroundTaskManager
 }
 
 export type RunningServer = {
@@ -60,6 +63,7 @@ export type RunningServer = {
   reasoningEffort: ReasoningEffort
   workspace: string
   token: string
+  backgroundTasks: BackgroundTaskManager
   warning?: string
 }
 
@@ -70,6 +74,7 @@ export function createApp(
   tools: ToolRegistry,
   permissions: PermissionBroker,
   workspace: string,
+  backgroundTasks: BackgroundTaskManager,
   reasoning: { effort: ReasoningEffort },
   security: { token: string; cors?: readonly string[] },
 ): Hono {
@@ -224,6 +229,7 @@ export function createApp(
       workspace,
       reasoningEffort: reasoning.effort,
       signal: controller.signal,
+      backgroundTasks,
     }).finally(() => {
       if (activeRuns.get(sessionId) === controller) activeRuns.delete(sessionId)
     })
@@ -239,6 +245,36 @@ export function createApp(
     controller.abort()
     activeRuns.delete(sessionId)
     return c.json({ aborted: true })
+  })
+
+  app.get("/v1/sessions/:id/tasks", (c) => {
+    const sessionId = c.req.param("id")
+    if (!store.get(sessionId)) return c.json({ error: "session not found" }, 404)
+
+    return c.json({
+      tasks: backgroundTasks.list(sessionId).map((task) => ({
+        id: task.id,
+        command: task.command,
+        cwd: task.cwd,
+        status: task.status,
+        startedAt: task.startedAt,
+        ...(task.endedAt === undefined ? {} : { endedAt: task.endedAt }),
+        ...(task.exitCode === undefined ? {} : { exitCode: task.exitCode }),
+        output: task.output,
+      })),
+    })
+  })
+
+  app.post("/v1/sessions/:id/tasks/:taskId/stop", (c) => {
+    const sessionId = c.req.param("id")
+    if (!store.get(sessionId)) return c.json({ error: "session not found" }, 404)
+    if (!backgroundTasks.get(sessionId, c.req.param("taskId"))) {
+      return c.json({ error: "task not found" }, 404)
+    }
+
+    return c.json({
+      stopped: backgroundTasks.stop(sessionId, c.req.param("taskId")),
+    })
   })
 
   app.post("/v1/sessions/:id/permissions/:requestId", async (c) => {
@@ -342,6 +378,8 @@ export function startServer(options: StartServerOptions = {}): RunningServer {
     project.permissionMode ??
     "confirm"
   const permissions = new PermissionBroker(store, permissionMode, project)
+  const backgroundTasks =
+    options.backgroundTasks ?? new BackgroundTaskManager(store)
   const reasoning = {
     effort: options.reasoningEffort ?? settings.reasoningEffort ?? "auto",
   }
@@ -353,6 +391,7 @@ export function startServer(options: StartServerOptions = {}): RunningServer {
     tools,
     permissions,
     workspace,
+    backgroundTasks,
     reasoning,
     { token, cors: options.cors },
   )
@@ -364,6 +403,7 @@ export function startServer(options: StartServerOptions = {}): RunningServer {
   })
   const address = server.address()
   const boundPort = typeof address === "object" && address !== null ? address.port : port
+  server.on("close", () => backgroundTasks.close())
 
   return {
     app,
@@ -375,11 +415,13 @@ export function startServer(options: StartServerOptions = {}): RunningServer {
     reasoningEffort: reasoning.effort,
     workspace,
     token,
+    backgroundTasks,
     warning: selection.warning,
   }
 }
 
 export {
+  BackgroundTaskManager,
   DEFAULT_SYSTEM_PROMPT,
   runAgent,
   PermissionBroker,
