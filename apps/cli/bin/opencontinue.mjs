@@ -17,7 +17,13 @@ if (!existsSync(tsx)) {
 
 // npm sets INIT_CWD for scripts, but a globally linked `onc` must use the
 // directory the user actually launched it from, not the repository root.
-const env = { ...process.env, INIT_CWD: process.cwd() }
+const env = {
+  ...process.env,
+  INIT_CWD: process.cwd(),
+  // tsx resolves tsconfig from cwd; keep the repo's react-jsx setting even
+  // when onc is launched from another project folder.
+  TSX_TSCONFIG_PATH: path.join(root, "tsconfig.json"),
+}
 
 const child = spawn(process.execPath, [tsx, entry, ...process.argv.slice(2)], {
   stdio: "inherit",
