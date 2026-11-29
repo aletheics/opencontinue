@@ -2037,6 +2037,10 @@ export function App({ options }: { options: TuiOptions }) {
           : screen === "loading"
             ? "Loading…"
             : "Ctrl+C exit"
+  const footerCenter =
+    screen === "chat" && !transcriptMode && !menuHint && !permission
+      ? normalFooter.center
+      : ""
   const footerRight =
     screen === "chat" && !transcriptMode && !menuHint && !permission
       ? normalFooter.right
@@ -2492,15 +2496,17 @@ export function App({ options }: { options: TuiOptions }) {
             </Box>
           )}
 
-          <Box
-            marginTop={1}
-            paddingX={2}
-            justifyContent="space-between"
-            overflow="hidden"
-          >
+          <Box marginTop={1} paddingX={2} overflow="hidden">
             <Text color={footerTint} dimColor={footerTint === undefined} wrap="truncate">
               {footerLeftText}
             </Text>
+            <Box flexGrow={1} justifyContent="center" overflow="hidden">
+              {footerCenter ? (
+                <Text dimColor wrap="truncate">
+                  {footerCenter}
+                </Text>
+              ) : null}
+            </Box>
             {footerRight ? (
               <Text dimColor wrap="truncate">
                 {footerRight}

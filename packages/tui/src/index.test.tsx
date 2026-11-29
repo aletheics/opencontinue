@@ -1473,7 +1473,7 @@ describe("TUI", () => {
       stdin.write("\r")
 
       await vi.waitFor(() =>
-        expect(lastFrame()).toContain("Waiting for model"),
+        expect(lastFrame()).toContain("Continuing…"),
       )
       stdin.write("\u001b")
 

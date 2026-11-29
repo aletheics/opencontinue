@@ -38,6 +38,7 @@ export function SpinnerLine({
   pulse,
 }: SpinnerLineProps) {
   const display = displayActivityLabel(label, state)
+  const headline = state === "stalled" ? display : `${display}…`
   const parts = activityTailParts({
     label: display,
     elapsedMs,
@@ -56,16 +57,23 @@ export function SpinnerLine({
 
   return (
     <>
-      <Box marginTop={1} paddingX={2}>
-        <Text color={color}>{glyphs.brand} </Text>
-        <Text color={color}>{display}</Text>
+      <Box marginTop={1} paddingX={2} width={columns}>
+        <Text color={color} wrap="truncate">
+          {glyphs.brand}{" "}
+        </Text>
+        <Text color={color} wrap="truncate">
+          {headline}
+        </Text>
         {parts.length > 0 ? (
-          <Text dimColor> · {parts.join(" · ")}</Text>
+          <Text dimColor wrap="truncate">
+            {" "}({parts.join(" · ")})
+          </Text>
         ) : null}
       </Box>
       <Box paddingX={2}>
         <Text dimColor wrap="truncate">
-          {"  ⎿  "}Tip: {tip}
+          {"  ⎿ Tip: "}
+          {tip}
         </Text>
       </Box>
     </>

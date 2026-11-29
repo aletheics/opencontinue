@@ -39,8 +39,8 @@ describe("activity state", () => {
     expect(
       activityLabel({ hasText: false, todoLabel: "Tracing login flow" }),
     ).toBe("Tracing login flow")
-    expect(activityLabel({ hasText: false })).toBe("Waiting for model")
-    expect(activityLabel({ hasText: true })).toBe("Responding")
+    expect(activityLabel({ hasText: false })).toBe("Continuing")
+    expect(activityLabel({ hasText: true })).toBe("Writing")
     expect(
       activityLabel({ hasText: true, activeTool: { name: "read" } }),
     ).toBe("Reading files")
@@ -55,7 +55,7 @@ describe("activity state", () => {
         effort: "High",
         width: 120,
       }),
-    ).toEqual(["12s", "1.8k tokens", "High"])
+    ).toEqual(["12s", "↓ 1.8k tokens", "High"])
 
     expect(
       activityTailParts({

@@ -18,13 +18,15 @@ export function modeTint(mode: PermissionMode): string | undefined {
 
 export type FooterLayout = {
   left: string
+  center: string
   right: string
 }
 
 /**
- * Status bar: mode on the left; branch and help on the right. Help drops
- * first, then branch, then the mode is clipped, so narrow terminals never
- * wrap or collide.
+ * Three-group status strip: mode on the left, branch and tokens in the
+ * middle, help on the right. The groups are spread apart instead of chained
+ * into one dense string. Help drops first, then tokens, then branch, then the
+ * mode is clipped, so narrow terminals never wrap or collide.
  */
 export function footerLayout(options: {
   mode: PermissionMode
@@ -33,24 +35,31 @@ export function footerLayout(options: {
   columns: number
 }): FooterLayout {
   const left = modeLabel(options.mode)
-  const rightParts = [
+  const centerParts = [
     options.branch,
     options.tokens && options.tokens > 0
-      ? `${formatTokens(options.tokens)} tokens`
+      ? `↓ ${formatTokens(options.tokens)} tokens`
       : undefined,
-    `${glyphs.approval} help`,
   ].filter((part): part is string => Boolean(part))
+  let showHelp = true
 
-  const right = () => rightParts.join(" · ")
-  const fits = () => textWidth(left) + 2 + textWidth(right()) <= options.columns
+  const center = () => centerParts.join(" · ")
+  const right = () => (showHelp ? `${glyphs.approval} help` : "")
+  const fits = () =>
+    textWidth(left) + 2 + textWidth(center()) + 2 + textWidth(right()) <=
+    options.columns
 
-  while (rightParts.length > 0 && !fits()) rightParts.pop()
+  while (!fits()) {
+    if (showHelp) showHelp = false
+    else if (centerParts.length > 0) centerParts.pop()
+    else break
+  }
 
-  const safeRight = right()
-  if (safeRight) return { left, right: safeRight }
+  if (fits()) return { left, center: center(), right: right() }
 
   return {
     left: truncateToWidth(left, Math.max(1, options.columns)),
+    center: "",
     right: "",
   }
 }

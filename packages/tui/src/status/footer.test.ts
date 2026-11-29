@@ -5,12 +5,19 @@ import { textWidth } from "../transcript/format/wrap.js"
 import { footerLayout, modeLabel, modeTint } from "./footer.js"
 
 describe("footer layout", () => {
-  it("shows mode, branch, and help at 80, 100, and 120 columns", () => {
+  it("shows mode, branch, and help as three groups at 80, 100, and 120 columns", () => {
     for (const columns of [80, 100, 120]) {
       const footer = footerLayout({ mode: "auto", branch: "main", columns })
       expect(footer.left).toBe("⟳ Auto")
-      expect(footer.right).toBe("main · ? help")
-      expect(textWidth(footer.left) + 2 + textWidth(footer.right)).toBeLessThanOrEqual(columns)
+      expect(footer.center).toBe("main")
+      expect(footer.right).toBe("? help")
+      expect(
+        textWidth(footer.left) +
+          2 +
+          textWidth(footer.center) +
+          2 +
+          textWidth(footer.right),
+      ).toBeLessThanOrEqual(columns)
     }
   })
 
@@ -27,25 +34,29 @@ describe("footer layout", () => {
   })
 
   it("drops help, then branch, before clipping the mode", () => {
-    const compact = footerLayout({ mode: "auto", branch: "main", columns: 20 })
+    const compact = footerLayout({ mode: "auto", branch: "main", columns: 18 })
     expect(compact.left).toBe("⟳ Auto")
-    expect(compact.right).toBe("main")
+    expect(compact.center).toBe("main")
+    expect(compact.right).toBe("")
 
     const narrow = footerLayout({ mode: "auto", branch: "main", columns: 10 })
     expect(narrow.left).toBe("⟳ Auto")
+    expect(narrow.center).toBe("")
     expect(narrow.right).toBe("")
 
     const tiny = footerLayout({ mode: "auto", branch: "main", columns: 4 })
     expect(tiny.left.endsWith("…")).toBe(true)
+    expect(tiny.center).toBe("")
     expect(tiny.right).toBe("")
   })
 
-  it("adds token usage and drops it after help and branch when narrow", () => {
+  it("adds token usage to the center group and drops it when narrow", () => {
     expect(
       footerLayout({ mode: "auto", branch: "main", tokens: 1234, columns: 80 }),
     ).toEqual({
       left: "⟳ Auto",
-      right: "main · 1.2k tokens · ? help",
+      center: "main · ↓ 1.2k tokens",
+      right: "? help",
     })
 
     const compact = footerLayout({
@@ -54,12 +65,22 @@ describe("footer layout", () => {
       tokens: 1234,
       columns: 24,
     })
-    expect(compact.right).toBe("main")
+    expect(compact.center).toBe("main")
+    expect(compact.right).toBe("")
+
+    const tokensOnly = footerLayout({
+      mode: "plan",
+      tokens: 900,
+      columns: 80,
+    })
+    expect(tokensOnly.center).toBe("↓ 900 tokens")
+    expect(tokensOnly.right).toBe("? help")
   })
 
   it("omits the branch separator when there is no branch", () => {
     expect(footerLayout({ mode: "plan", columns: 80 })).toEqual({
       left: "◎ Plan",
+      center: "",
       right: "? help",
     })
   })

@@ -23,14 +23,16 @@ describe("SpinnerLine", () => {
     )
     const frame = plain(lastFrame())
 
-    expect(frame).toContain("◈ Running command · 39s · 1.8k tokens · High")
-    expect(frame).toContain("⎿  Tip: Press ctrl+o to open the full transcript")
+    expect(frame).toContain(
+      "◈ Running command… (39s · ↓ 1.8k tokens · High)",
+    )
+    expect(frame).toContain("⎿ Tip: Press ctrl+o to open the full transcript")
   })
 
   it("labels a delayed wait without calling it failed", () => {
     const { lastFrame } = render(
       <SpinnerLine
-        label="Waiting for model"
+        label="Continuing"
         state="delayed"
         elapsedMs={12_000}
         tokens={0}
@@ -41,7 +43,7 @@ describe("SpinnerLine", () => {
     )
     const frame = plain(lastFrame())
 
-    expect(frame).toContain("Waiting for model · still working")
+    expect(frame).toContain("Continuing · still working… (12s)")
     expect(frame).not.toContain("Failed")
   })
 
@@ -59,14 +61,14 @@ describe("SpinnerLine", () => {
     )
     const frame = plain(lastFrame())
 
-    expect(frame).toContain("Still waiting — no recent activity · 45s")
+    expect(frame).toContain("Still waiting — no recent activity (45s)")
     expect(frame).not.toContain("Failed")
   })
 
   it("drops metadata before clipping the label on narrow terminals", () => {
     const { lastFrame } = render(
       <SpinnerLine
-        label="Responding"
+        label="Writing"
         state="active"
         elapsedMs={12_000}
         tokens={1_800}
@@ -78,7 +80,7 @@ describe("SpinnerLine", () => {
     )
     const frame = plain(lastFrame())
 
-    expect(frame).toContain("◈ Responding · High")
+    expect(frame).toContain("◈ Writing… (High)")
     expect(frame).not.toContain("tokens")
   })
 })

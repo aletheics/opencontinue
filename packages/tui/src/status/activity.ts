@@ -77,7 +77,7 @@ export function activityLabel(input: {
 }): string {
   if (input.activeTool) return toolActivityLabel(input.activeTool)
   if (input.todoLabel) return input.todoLabel
-  return input.hasText ? "Responding" : "Waiting for model"
+  return input.hasText ? "Writing" : "Continuing"
 }
 
 export function displayActivityLabel(
@@ -102,7 +102,7 @@ export function activityTailParts(input: {
 }): string[] {
   const duration = formatDuration(input.elapsedMs)
   const tokens =
-    input.tokens > 0 ? `${formatNumber(input.tokens)} tokens` : undefined
+    input.tokens > 0 ? `↓ ${formatNumber(input.tokens)} tokens` : undefined
   const candidates: string[][] = [
     [duration, tokens, input.effort].filter((part): part is string => Boolean(part)),
     [tokens, input.effort].filter((part): part is string => Boolean(part)),
