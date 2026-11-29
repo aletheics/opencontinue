@@ -676,7 +676,7 @@ describe("TUI", () => {
     }
   }, 20000)
 
-  it("uses provider-reported token usage in the footer and /usage", async () => {
+  it("uses provider-reported token usage in /usage", async () => {
     const { server, url } = await fakeUsageProvider()
     saveProviderConfig({ provider: "openai", baseUrl: url, model: "gpt-6.2" })
     saveAuthConfig({ keys: { openai: "test" } })
@@ -693,7 +693,6 @@ describe("TUI", () => {
       await vi.waitFor(() => expect(output(frames)).toContain("used tokens"), {
         timeout: 5000,
       })
-      await vi.waitFor(() => expect(lastFrame()).toContain("150 tokens"))
 
       stdin.write("/usage")
       await vi.waitFor(() => expect(lastFrame()).toContain("› /usage"))

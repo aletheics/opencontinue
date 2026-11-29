@@ -15,7 +15,7 @@ describe("terminal title", () => {
 
   it("sets both the icon name and the tab title", () => {
     expect(terminalTitleSequence("◈ OpenContinue")).toBe(
-      "\x1b]1;◈ OpenContinue\x07\x1b]2;◈ OpenContinue\x07",
+      "\x1b]0;◈ OpenContinue\x07\x1b]1;◈ OpenContinue\x07\x1b]2;◈ OpenContinue\x07",
     )
   })
 
@@ -33,7 +33,7 @@ describe("terminal title", () => {
     expect(chunks[0]).toContain("◈ OpenContinue · project")
     expect(chunks.at(-1)).toContain("project")
     expect(terminalTitleSequence("bad\x07\u001b[31m title")).toBe(
-      "\x1b]1;bad [31m title\x07\x1b]2;bad [31m title\x07",
+      "\x1b]0;bad [31m title\x07\x1b]1;bad [31m title\x07\x1b]2;bad [31m title\x07",
     )
   })
 

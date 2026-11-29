@@ -24,7 +24,7 @@ describe("SpinnerLine", () => {
     const frame = plain(lastFrame())
 
     expect(frame).toContain(
-      "◈ Running command… (39s · ↓ 1.8k tokens · High)",
+      "◈ Running command… (39s · ↓ 1.8k tokens · thinking with high effort)",
     )
     expect(frame).toContain("⎿ Tip: Press ctrl+o to open the full transcript")
   })
@@ -80,7 +80,8 @@ describe("SpinnerLine", () => {
     )
     const frame = plain(lastFrame())
 
-    expect(frame).toContain("◈ Writing… (High)")
+    expect(frame).toContain("◈ Writing…")
     expect(frame).not.toContain("tokens")
+    expect(frame).not.toContain("thinking with")
   })
 })

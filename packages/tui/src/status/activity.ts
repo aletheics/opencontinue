@@ -103,10 +103,13 @@ export function activityTailParts(input: {
   const duration = formatDuration(input.elapsedMs)
   const tokens =
     input.tokens > 0 ? `↓ ${formatNumber(input.tokens)} tokens` : undefined
+  const effort = input.effort
+    ? `thinking with ${input.effort.toLowerCase()} effort`
+    : undefined
   const candidates: string[][] = [
-    [duration, tokens, input.effort].filter((part): part is string => Boolean(part)),
-    [tokens, input.effort].filter((part): part is string => Boolean(part)),
-    [input.effort].filter((part): part is string => Boolean(part)),
+    [duration, tokens, effort].filter((part): part is string => Boolean(part)),
+    [tokens, effort].filter((part): part is string => Boolean(part)),
+    [effort].filter((part): part is string => Boolean(part)),
     [],
   ]
 

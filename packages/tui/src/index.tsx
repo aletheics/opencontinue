@@ -1987,7 +1987,6 @@ export function App({ options }: { options: TuiOptions }) {
   const runTokens = activeRunIdRef.current
     ? usageTotals(timeline, activeRunIdRef.current).total
     : 0
-  const sessionUsage = usageTotals(timeline)
 
   const todoActive = activeTodo(todos)
   const activity = activityLabel({
@@ -2018,7 +2017,6 @@ export function App({ options }: { options: TuiOptions }) {
   const normalFooter = footerLayout({
     mode: permissionMode,
     branch: workspaceStatus.branch ?? undefined,
-    tokens: sessionUsage.total,
     columns: Math.max(1, columns - 4),
   })
 
@@ -2051,10 +2049,6 @@ export function App({ options }: { options: TuiOptions }) {
   const footerBranch =
     screen === "chat" && !transcriptMode && !menuHint && !permission
       ? normalFooter.branch
-      : ""
-  const footerCenter =
-    screen === "chat" && !transcriptMode && !menuHint && !permission
-      ? normalFooter.center
       : ""
   const footerRight =
     screen === "chat" && !transcriptMode && !menuHint && !permission
@@ -2435,7 +2429,7 @@ export function App({ options }: { options: TuiOptions }) {
               ) : (
                 <>
                   <Box marginTop={1}>
-                    <Text dimColor wrap="truncate">
+                    <Text color={theme.inputBorder} wrap="truncate">
                       {rule}
                     </Text>
                   </Box>
@@ -2530,13 +2524,7 @@ export function App({ options }: { options: TuiOptions }) {
                 {footerLeftText}
               </Text>
             </Box>
-            <Box flexGrow={1} justifyContent="center" overflow="hidden">
-              {footerCenter ? (
-                <Text dimColor wrap="truncate">
-                  {footerCenter}
-                </Text>
-              ) : null}
-            </Box>
+            <Box flexGrow={1} />
             {footerRight ? (
               <Text dimColor wrap="truncate">
                 {footerRight}

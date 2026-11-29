@@ -55,7 +55,7 @@ describe("activity state", () => {
         effort: "High",
         width: 120,
       }),
-    ).toEqual(["12s", "↓ 1.8k tokens", "High"])
+    ).toEqual(["12s", "↓ 1.8k tokens", "thinking with high effort"])
 
     expect(
       activityTailParts({
@@ -63,9 +63,9 @@ describe("activity state", () => {
         elapsedMs: 12_000,
         tokens: 1_800,
         effort: "High",
-        width: 24,
+        width: 40,
       }),
-    ).toEqual(["High"])
+    ).toEqual(["thinking with high effort"])
 
     expect(
       activityTailParts({

@@ -14,10 +14,10 @@ export function terminalTitle(workspace: string): string {
   return `◈ OpenContinue · ${clean(folder, 48)}`
 }
 
-/** OSC 1 names the tab icon; OSC 2 names the tab. */
+/** OSC 0 names icon and tab; OSC 1/2 keep terminals that split the two. */
 export function terminalTitleSequence(title: string): string {
   const safe = clean(title)
-  return `\x1b]1;${safe}\x07\x1b]2;${safe}\x07`
+  return `\x1b]0;${safe}\x07\x1b]1;${safe}\x07\x1b]2;${safe}\x07`
 }
 
 export type TerminalTitleStream = {
@@ -46,7 +46,7 @@ export function setTerminalTitle(
   const folder = path.basename(path.resolve(workspace)) || "Terminal"
   stream.write(terminalTitleSequence(title))
   try {
-    process.title = "OpenContinue"
+    process.title = title
   } catch {
     // Some platforms do not allow changing the process title.
   }
