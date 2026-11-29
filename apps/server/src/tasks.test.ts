@@ -11,6 +11,50 @@ import { ToolRegistry } from "@opencontinue/tools"
 import { createApp } from "./index.js"
 
 describe("background task API", () => {
+  it("runs a direct shell command through the same session log", async () => {
+    const store = new MemorySessionStore()
+    const session = store.create("shell")
+    const tasks = new BackgroundTaskManager(store)
+    const app = createApp(
+      store,
+      new EchoProvider(),
+      "",
+      new ToolRegistry(),
+      new PermissionBroker(store, "auto"),
+      process.cwd(),
+      tasks,
+      { effort: "auto" },
+      { token: "test-token" },
+    )
+
+    try {
+      const response = await app.request(`/v1/sessions/${session.id}/shell`, {
+        method: "POST",
+        headers: {
+          authorization: "Bearer test-token",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          command: `node -e "console.log('server shell')"`,
+        }),
+      })
+      expect(response.status).toBe(202)
+
+      await vi.waitFor(
+        () =>
+          expect(store.events(session.id).at(-1)?.type).toBe("run.completed"),
+        { timeout: 15_000 },
+      )
+      expect(
+        store
+          .events(session.id)
+          .find((event) => event.type === "tool.completed"),
+      ).toMatchObject({ output: expect.stringContaining("server shell") })
+    } finally {
+      tasks.close()
+    }
+  }, 20_000)
+
   it("lists and stops a task for its session", async () => {
     const store = new MemorySessionStore()
     const session = store.create("tasks")

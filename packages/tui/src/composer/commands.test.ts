@@ -29,7 +29,8 @@ describe("slash commands", () => {
     expect(HELP_TEXT).toContain("/resume — resume a session")
     expect(HELP_TEXT).toContain("Shift+Tab  cycle Plan/Manual/Auto")
     expect(HELP_TEXT).toContain("Ctrl+O     expanded transcript")
-    expect(HELP_TEXT).toContain("Ctrl+T     show or hide the task list")
+    expect(HELP_TEXT).toContain("Ctrl+T     show or hide the model task list")
+    expect(HELP_TEXT).toContain("!command   run a shell command without the model")
   })
 
   it("adds project commands without overriding built-ins", () => {

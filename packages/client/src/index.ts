@@ -64,6 +64,8 @@ export interface OpenContinueClient {
     limit?: number
   }): Promise<string[]>
   sendMessage(sessionId: string, text: string): Promise<void>
+  /** Run a user-typed shell command without a model turn, when supported. */
+  runShell?(sessionId: string, command: string): Promise<void>
   abort(sessionId: string): Promise<void>
   resolvePermission(
     sessionId: string,
@@ -260,6 +262,13 @@ export class HttpSessionClient implements OpenContinueClient {
     await this.request(`/v1/sessions/${encodeURIComponent(sessionId)}/messages`, {
       method: "POST",
       body: JSON.stringify({ text }),
+    })
+  }
+
+  async runShell(sessionId: string, command: string): Promise<void> {
+    await this.request(`/v1/sessions/${encodeURIComponent(sessionId)}/shell`, {
+      method: "POST",
+      body: JSON.stringify({ command }),
     })
   }
 

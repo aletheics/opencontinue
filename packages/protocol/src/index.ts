@@ -160,6 +160,11 @@ export const SendMessageRequest = z.object({
 })
 export type SendMessageRequest = z.infer<typeof SendMessageRequest>
 
+export const RunShellRequest = z.object({
+  command: z.string().min(1),
+})
+export type RunShellRequest = z.infer<typeof RunShellRequest>
+
 export const WorkspaceFilesResponse = z.object({
   files: z.array(z.string()),
 })

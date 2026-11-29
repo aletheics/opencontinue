@@ -852,6 +852,40 @@ describe("TUI", () => {
     }
   }, 20000)
 
+  it("runs a direct shell command with !", async () => {
+    const { server, url } = await fakeProvider()
+    saveProviderConfig({
+      provider: "openai",
+      baseUrl: url,
+      model: "gpt-6.2",
+      permissionMode: "auto",
+    })
+    saveAuthConfig({ keys: { openai: "test" } })
+
+    const { stdin, lastFrame, frames, unmount } = render(<App options={{}} />)
+
+    try {
+      await ready(lastFrame)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      stdin.write("!echo shell-hi")
+      await vi.waitFor(() => expect(lastFrame()).toContain("› !echo shell-hi"))
+      stdin.write("\r")
+
+      await vi.waitFor(
+        () => expect(output(frames)).toContain("shell-hi"),
+        { timeout: 5000 },
+      )
+      expect(output(frames)).toContain("Bash(echo shell-hi)")
+      await vi.waitFor(
+        () => expect(output(frames)).toContain("Completed in"),
+        { timeout: 5000 },
+      )
+    } finally {
+      unmount()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }, 20000)
+
   it("lists and notifies a completed background task", async () => {
     const { server, url } = await fakeBackgroundProvider()
     saveProviderConfig({

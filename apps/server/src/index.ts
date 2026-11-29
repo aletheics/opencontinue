@@ -9,6 +9,7 @@ import {
   PermissionDecisionRequest,
   PermissionMode as PermissionModeSchema,
   ReasoningEffort as ReasoningEffortSchema,
+  RunShellRequest,
   SendMessageRequest,
   type ReasoningEffort,
   type SessionEvent,
@@ -24,6 +25,7 @@ import {
   loadProjectConfig,
   PermissionBroker,
   runAgent,
+  runDirectShell,
   type PermissionMode,
 } from "@opencontinue/runtime"
 import { listWorkspaceFiles, ToolRegistry } from "@opencontinue/tools"
@@ -228,6 +230,37 @@ export function createApp(
       permissions,
       workspace,
       reasoningEffort: reasoning.effort,
+      signal: controller.signal,
+      backgroundTasks,
+    }).finally(() => {
+      if (activeRuns.get(sessionId) === controller) activeRuns.delete(sessionId)
+    })
+    return c.json({ accepted: true }, 202)
+  })
+
+  app.post("/v1/sessions/:id/shell", async (c) => {
+    const sessionId = c.req.param("id")
+    if (!store.get(sessionId)) return c.json({ error: "session not found" }, 404)
+
+    const body = await c.req.json().catch(() => ({}))
+    const parsed = RunShellRequest.safeParse(body)
+    if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400)
+    if (!parsed.data.command.trim()) {
+      return c.json({ error: "command is empty" }, 400)
+    }
+    if (activeRuns.has(sessionId)) {
+      return c.json({ error: "session is already running" }, 409)
+    }
+
+    const controller = new AbortController()
+    activeRuns.set(sessionId, controller)
+    void runDirectShell({
+      store,
+      sessionId,
+      command: parsed.data.command,
+      tools,
+      permissions,
+      workspace,
       signal: controller.signal,
       backgroundTasks,
     }).finally(() => {

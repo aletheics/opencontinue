@@ -1321,14 +1321,7 @@ export function App({ options }: { options: TuiOptions }) {
     setDismissedMention(null)
   }
 
-  const deliver = (text: string) => {
-    const client = clientRef.current
-    const sessionId = sessionRef.current
-    if (!client || !sessionId) {
-      appendSystem("Not connected to a session yet.")
-      return
-    }
-
+  const beginRun = () => {
     setBusy(true)
     spinnerTipRef.current = pickSpinnerTip()
     activeRunIdRef.current = null
@@ -1337,20 +1330,66 @@ export function App({ options }: { options: TuiOptions }) {
     const started = Date.now()
     setRunStartedAt(started)
     runStartedRef.current = started
+    return started
+  }
+
+  const failRun = (label: string, error: unknown) => {
+    runStartedRef.current = null
+    setRunStartedAt(null)
+    setBusy(false)
+    appendSystem(`${label}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+
+  const deliver = (text: string) => {
+    const client = clientRef.current
+    const sessionId = sessionRef.current
+    if (!client || !sessionId) {
+      appendSystem("Not connected to a session yet.")
+      return
+    }
+
+    beginRun()
 
     void client.sendMessage(sessionId, text).catch((error) => {
-      runStartedRef.current = null
-      setRunStartedAt(null)
-      setBusy(false)
-      appendSystem(
-        `Send failed: ${error instanceof Error ? error.message : String(error)}`,
-      )
+      failRun("Send failed", error)
     })
   }
 
   const send = (value: string, recordHistory = true) => {
     const text = value.trim()
     if (!text) return
+
+    if (text.startsWith("!")) {
+      const command = text.slice(1).trim()
+      setDraft("")
+      if (recordHistory) {
+        setHistory((items) => [...items, text])
+        setHistoryIndex(-1)
+      }
+      if (!command) {
+        appendSystem("Shell command is empty.")
+        return
+      }
+
+      if (busy) {
+        queuedRef.current.push(text)
+        setQueued((items) => [...items, text])
+        return
+      }
+
+      const client = clientRef.current
+      const sessionId = sessionRef.current
+      if (!client?.runShell || !sessionId) {
+        appendSystem("This transport cannot run shell commands directly.")
+        return
+      }
+
+      beginRun()
+      void client.runShell(sessionId, command).catch((error) => {
+        failRun("Shell failed", error)
+      })
+      return
+    }
 
     if (text.startsWith("/")) {
       const name = text.split(/\s+/)[0] ?? ""

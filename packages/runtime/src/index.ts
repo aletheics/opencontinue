@@ -4,6 +4,7 @@ export {
   type BackgroundTaskManagerOptions,
   type BackgroundTaskView,
 } from "./background.js"
+export { runDirectShell, type RunDirectShellOptions } from "./direct-shell.js"
 export { projectHistory } from "./history.js"
 export {
   normalizePermissionMode,

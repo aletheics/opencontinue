@@ -18,6 +18,7 @@ import {
   loadProjectConfig,
   PermissionBroker,
   runAgent,
+  runDirectShell,
   type PermissionMode,
   type PermissionPolicy,
 } from "@opencontinue/runtime"
@@ -157,6 +158,29 @@ export class LocalSessionClient implements OpenContinueClient {
       workspace: this.workspace,
       systemPrompt: this.systemPrompt,
       reasoningEffort: this.reasoningEffort,
+      signal: controller.signal,
+      backgroundTasks: this.backgroundTasks,
+    }).finally(() => {
+      if (this.activeRuns.get(sessionId) === controller) this.activeRuns.delete(sessionId)
+    })
+  }
+
+  async runShell(sessionId: string, command: string): Promise<void> {
+    if (!this.store.get(sessionId)) throw new ClientHttpError(404, "session not found")
+    if (this.activeRuns.has(sessionId)) {
+      throw new ClientHttpError(409, "session is already running")
+    }
+    if (!command.trim()) throw new ClientHttpError(400, "command is empty")
+
+    const controller = new AbortController()
+    this.activeRuns.set(sessionId, controller)
+    void runDirectShell({
+      store: this.store,
+      sessionId,
+      command,
+      tools: this.tools,
+      permissions: this.permissions,
+      workspace: this.workspace,
       signal: controller.signal,
       backgroundTasks: this.backgroundTasks,
     }).finally(() => {

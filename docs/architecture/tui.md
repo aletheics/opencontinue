@@ -34,12 +34,14 @@ Reference studied: `D:\soft\vscodefiles\continue\openclaude` (MIT), a Claude Cod
   - `Shift+R` cycle reasoning effort when the input is empty and the provider advertises levels
   - `Ctrl+T` show or hide the model task list; hidden tasks leave a compact `Tasks done/total · ctrl+t to show` line
   - `Ctrl+B` open or close background shell tasks
+  - `!command` run a shell command without a model turn
   - `PgUp`/`PgDn` scroll the fullscreen transcript
   - `?` show help when the input is empty
   - `Esc` abort the active run
   - `Up`/`Down` input history
   - `Ctrl+D` exit when input is empty
   - Terminal scrollback handles normal scrolling; the transcript view adds `↑/↓` and `PgUp`/`PgDn`.
+- Direct shell: input starting with `!` runs the rest as a shell command without a model turn. The runtime writes the same user/tool/run events as an agent call, so the command passes the broker, appears in replay, and runs in the server workspace when attached with `--url`. Empty `!` prints a notice. Direct commands are foreground only.
 - Background tasks: `bash` with `background:true` starts a durable task and returns immediately. `Ctrl+B` or `/tasks` opens the task list: `●` running, `✓` completed, `×` failed, `■` stopped, with the selected task's bounded output, `↑/↓` selection, `PgUp/PgDn` scrolling, `s` stop, and `r` refresh. Live completions add `◆ Background task completed: …` (failures use `×`, user stops use `■`). Task events replay with the session, and a server restart marks unfinished tasks stopped.
 - Slash commands: `/help`, `/clear`, `/model`, `/provider`, `/resume`, `/mode`, `/reasoning`, `/diff`, `/tasks`, `/checkpoints`, `/rewind`, `/permissions`, `/tui`, `/status`, `/exit`. Local sessions also load Markdown commands from `.opencontinue/command`, `.continue/commands`, and `.claude/commands`; the filename becomes `/name`, `description` comes from frontmatter, and the body is sent as the user prompt. `$ARGUMENTS`, `$ARGUMENTS[n]`, and `$n` are substituted; without a placeholder the arguments are appended as `ARGUMENTS: …`. Built-ins win on name collisions.
 - `/rewind` opens a checkpoint picker (newest first) and forks the conversation through the chosen event seq into a new session. The runtime `SessionStore.fork` copies events and leaves the source session untouched; the working tree is not restored, and the picker says so. HTTP exposes the same operation at `/v1/sessions/:id/fork`.

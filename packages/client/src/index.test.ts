@@ -122,6 +122,9 @@ async function fixture(options: {
     if (url.pathname === `/v1/sessions/${sessionId}/messages`) {
       return json({ accepted: true }, 202)
     }
+    if (url.pathname === `/v1/sessions/${sessionId}/shell`) {
+      return json({ accepted: true }, 202)
+    }
     if (url.pathname === `/v1/sessions/${sessionId}/abort`) {
       return json({ aborted: true })
     }
@@ -185,6 +188,7 @@ describe("HttpSessionClient", () => {
     ])
     await expect(client.stopTask(sessionId, "task-1")).resolves.toBe(true)
     await expect(client.sendMessage(sessionId, "hello")).resolves.toBeUndefined()
+    await expect(client.runShell(sessionId, "echo hi")).resolves.toBeUndefined()
     await expect(client.abort(sessionId)).resolves.toBeUndefined()
     await expect(client.resolvePermission(sessionId, "request-1", true)).resolves.toBeUndefined()
 
@@ -211,6 +215,11 @@ describe("HttpSessionClient", () => {
       method: "POST",
       path: `/v1/sessions/${sessionId}/abort`,
       body: "{}",
+    })
+    expect(requests).toContainEqual({
+      method: "POST",
+      path: `/v1/sessions/${sessionId}/shell`,
+      body: JSON.stringify({ command: "echo hi" }),
     })
     expect(requests).toContainEqual({
       method: "POST",
