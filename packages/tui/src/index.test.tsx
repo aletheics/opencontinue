@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process"
 import { once } from "node:events"
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import http from "node:http"
 import type { AddressInfo } from "node:net"
 import os from "node:os"
@@ -288,6 +288,7 @@ async function fakeToolProvider(): Promise<{ server: http.Server; url: string }>
 
 async function fakeBackgroundProvider(
   command = `node -e "setTimeout(() => console.log('bg output'), 400)"`,
+  options: { background?: boolean } = {},
 ): Promise<{ server: http.Server; url: string }> {
   let chatCalls = 0
   const server = http.createServer((request, response) => {
@@ -312,7 +313,12 @@ async function fakeBackgroundProvider(
                       id: "call_bg",
                       function: {
                         name: "bash",
-                        arguments: JSON.stringify({ command, background: true }),
+                        arguments: JSON.stringify({
+                          command,
+                          ...(options.background === false
+                            ? {}
+                            : { background: true }),
+                        }),
                       },
                     },
                   ],
@@ -885,6 +891,54 @@ describe("TUI", () => {
       await new Promise<void>((resolve) => server.close(() => resolve()))
     }
   }, 20000)
+
+  it("backgrounds a running command with ctrl+b", async () => {
+    const command = `node -e "require('fs').writeFileSync('fg-marker','started'); console.log('fg-start'); setTimeout(() => console.log('fg-end'), 1500)"`
+    const { server, url } = await fakeBackgroundProvider(command, {
+      background: false,
+    })
+    saveProviderConfig({
+      provider: "openai",
+      baseUrl: url,
+      model: "gpt-6.2",
+      permissionMode: "auto",
+    })
+    saveAuthConfig({ keys: { openai: "test" } })
+
+    const { stdin, lastFrame, frames, unmount } = render(<App options={{}} />)
+
+    try {
+      await ready(lastFrame)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      stdin.write("run it")
+      await vi.waitFor(() => expect(lastFrame()).toContain("› run it"))
+      stdin.write("\r")
+
+      await vi.waitFor(
+        async () => {
+          await access(path.join(home, "fg-marker"))
+        },
+        { timeout: 5000 },
+      )
+      stdin.write("\u0002")
+
+      await vi.waitFor(
+        () => expect(output(frames)).toContain("Moved to background task"),
+        { timeout: 5000 },
+      )
+      await vi.waitFor(
+        () => expect(output(frames)).toContain("◆ Background task completed"),
+        { timeout: 8000 },
+      )
+
+      stdin.write("\u0002")
+      await vi.waitFor(() => expect(lastFrame()).toContain("◆ Tasks"))
+      expect(lastFrame()).toContain("fg-end")
+    } finally {
+      unmount()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }, 25000)
 
   it("lists and notifies a completed background task", async () => {
     const { server, url } = await fakeBackgroundProvider()

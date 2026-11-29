@@ -201,6 +201,11 @@ export const StopTaskResponse = z.object({
 })
 export type StopTaskResponse = z.infer<typeof StopTaskResponse>
 
+export const BackgroundCommandResponse = z.object({
+  backgrounded: z.boolean(),
+})
+export type BackgroundCommandResponse = z.infer<typeof BackgroundCommandResponse>
+
 export const ForkSessionRequest = z.object({
   atSeq: z.number().int().nonnegative().optional(),
   title: z.string().optional(),

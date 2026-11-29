@@ -1,5 +1,6 @@
 import {
   SessionEvent as SessionEventSchema,
+  type BackgroundCommandResponse,
   type BackgroundTaskSnapshot,
   type BackgroundTasksResponse,
   type PermissionMode,
@@ -88,6 +89,8 @@ export interface OpenContinueClient {
   listTasks?(sessionId: string): Promise<BackgroundTaskSnapshot[]>
   /** Stop a running background task. */
   stopTask?(sessionId: string, taskId: string): Promise<boolean>
+  /** Move the session's running foreground command into the task list. */
+  background?(sessionId: string): Promise<boolean>
   subscribe(
     sessionId: string,
     after: number,
@@ -234,6 +237,14 @@ export class HttpSessionClient implements OpenContinueClient {
       `/v1/sessions/${encodeURIComponent(sessionId)}/tasks`,
     )
     return response.tasks
+  }
+
+  async background(sessionId: string): Promise<boolean> {
+    const response = await this.request<BackgroundCommandResponse>(
+      `/v1/sessions/${encodeURIComponent(sessionId)}/background`,
+      { method: "POST", body: "{}" },
+    )
+    return response.backgrounded
   }
 
   async stopTask(sessionId: string, taskId: string): Promise<boolean> {

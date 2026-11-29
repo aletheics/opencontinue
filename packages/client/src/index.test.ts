@@ -99,6 +99,9 @@ async function fixture(options: {
     if (url.pathname === "/v1/workspace/files") {
       return json({ files: ["src/app.ts", "src/"] })
     }
+    if (url.pathname === `/v1/sessions/${sessionId}/background`) {
+      return json({ backgrounded: true })
+    }
     if (url.pathname === `/v1/sessions/${sessionId}/tasks`) {
       return json({
         tasks: [
@@ -186,6 +189,7 @@ describe("HttpSessionClient", () => {
         output: "ready",
       },
     ])
+    await expect(client.background(sessionId)).resolves.toBe(true)
     await expect(client.stopTask(sessionId, "task-1")).resolves.toBe(true)
     await expect(client.sendMessage(sessionId, "hello")).resolves.toBeUndefined()
     await expect(client.runShell(sessionId, "echo hi")).resolves.toBeUndefined()
@@ -220,6 +224,11 @@ describe("HttpSessionClient", () => {
       method: "POST",
       path: `/v1/sessions/${sessionId}/shell`,
       body: JSON.stringify({ command: "echo hi" }),
+    })
+    expect(requests).toContainEqual({
+      method: "POST",
+      path: `/v1/sessions/${sessionId}/background`,
+      body: "{}",
     })
     expect(requests).toContainEqual({
       method: "POST",

@@ -25,7 +25,7 @@ const KEY_HELP = [
   "Shift+Tab  cycle Plan/Manual/Auto",
   "Shift+R    cycle reasoning effort (empty prompt)",
   "Ctrl+O     expanded transcript",
-  "Ctrl+B     background shell tasks",
+  "Ctrl+B     background the running command / open tasks",
   "!command   run a shell command without the model",
   "Ctrl+T     show or hide the model task list",
   "PgUp/PgDn  scroll the fullscreen transcript",

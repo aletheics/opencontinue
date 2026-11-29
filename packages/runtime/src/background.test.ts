@@ -61,6 +61,38 @@ describe("background tasks", () => {
     }
   }, 20_000)
 
+  it("promotes a foreground command without restarting it", async () => {
+    const store = new MemorySessionStore()
+    const session = store.create("background")
+    const manager = new BackgroundTaskManager(store)
+
+    try {
+      const running = manager.runForeground({
+        sessionId: session.id,
+        command: `node -e "console.log('before'); setTimeout(() => console.log('after'), 400)"`,
+        cwd,
+        timeoutMs: 10_000,
+      })
+
+      expect(manager.promote(session.id)).toBe(true)
+      const result = await running
+      expect(typeof result).toBe("object")
+      if (typeof result === "string") return
+      const taskId = result.backgroundTaskId
+      expect(taskId).toBeTruthy()
+
+      await vi.waitFor(
+        () => expect(manager.get(session.id, taskId!)?.status).toBe("completed"),
+        { timeout: 15_000 },
+      )
+      const task = manager.get(session.id, taskId!)
+      expect(task?.output).toContain("before")
+      expect(task?.output).toContain("after")
+    } finally {
+      manager.close()
+    }
+  }, 20_000)
+
   it("starts a task through the bash tool", async () => {
     const store = new MemorySessionStore()
     const session = store.create("background")

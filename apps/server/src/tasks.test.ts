@@ -55,6 +55,58 @@ describe("background task API", () => {
     }
   }, 20_000)
 
+  it("promotes a foreground command through the background route", async () => {
+    const store = new MemorySessionStore()
+    const session = store.create("shell")
+    const tasks = new BackgroundTaskManager(store)
+    const app = createApp(
+      store,
+      new EchoProvider(),
+      "",
+      new ToolRegistry(),
+      new PermissionBroker(store, "auto"),
+      process.cwd(),
+      tasks,
+      { effort: "auto" },
+      { token: "test-token" },
+    )
+    const headers = { authorization: "Bearer test-token" }
+
+    try {
+      const running = tasks.runForeground({
+        sessionId: session.id,
+        command: `node -e "setTimeout(() => {}, 10000)"`,
+        cwd: process.cwd(),
+        timeoutMs: 20_000,
+      })
+
+      const response = await app.request(
+        `/v1/sessions/${session.id}/background`,
+        { method: "POST", headers },
+      )
+      expect(response.status).toBe(200)
+      await expect(response.json()).resolves.toEqual({ backgrounded: true })
+
+      const result = await running
+      expect(typeof result).toBe("object")
+      if (typeof result === "string") return
+      const taskId = result.backgroundTaskId
+      expect(taskId).toBeTruthy()
+
+      const stop = await app.request(
+        `/v1/sessions/${session.id}/tasks/${taskId}/stop`,
+        { method: "POST", headers },
+      )
+      await expect(stop.json()).resolves.toEqual({ stopped: true })
+      await vi.waitFor(
+        () => expect(tasks.get(session.id, taskId!)?.status).toBe("stopped"),
+        { timeout: 15_000 },
+      )
+    } finally {
+      tasks.close()
+    }
+  }, 20_000)
+
   it("lists and stops a task for its session", async () => {
     const store = new MemorySessionStore()
     const session = store.create("tasks")

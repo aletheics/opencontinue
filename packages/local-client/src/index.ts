@@ -194,6 +194,11 @@ export class LocalSessionClient implements OpenContinueClient {
     this.activeRuns.delete(sessionId)
   }
 
+  async background(sessionId: string): Promise<boolean> {
+    if (!this.store.get(sessionId)) throw new ClientHttpError(404, "session not found")
+    return this.backgroundTasks.promote(sessionId)
+  }
+
   async listTasks(sessionId: string): Promise<BackgroundTaskSnapshot[]> {
     if (!this.store.get(sessionId)) throw new ClientHttpError(404, "session not found")
     return this.backgroundTasks.list(sessionId).map((task) => ({

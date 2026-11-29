@@ -28,16 +28,22 @@ task list the user can inspect.
 - On SQLite recovery, any `task.started` without a matching
   `task.completed` is closed as stopped/failed with
   `Recovered after restart`; a process cannot survive a server restart.
-- HTTP exposes `GET /v1/sessions/:id/tasks` and
-  `POST /v1/sessions/:id/tasks/:taskId/stop`. Local clients call the manager
+- Foreground `bash` runs through the same manager when the transport owns
+  one. `promote(sessionId)` moves that process into the task list without
+  restarting it, emits its buffered output, resolves the tool call with
+  `Moved to background task …`, and lets the agent continue.
+- HTTP exposes `GET /v1/sessions/:id/tasks`,
+  `POST /v1/sessions/:id/tasks/:taskId/stop`, and
+  `POST /v1/sessions/:id/background`. Local clients call the manager
   directly.
 
 ## Scope
 
-This slice is model-initiated background execution, transport support, and
-the TUI task list (`Ctrl+B` / `/tasks`, with output and stop). Promoting an
-already-running foreground command to the background is not included; it
-needs a detach handshake between the TUI, runtime, and the spawned child.
+This slice includes model-initiated background execution, transport support,
+the TUI task list (`Ctrl+B` / `/tasks`, with output and stop), and promoting
+an already-running foreground command into that list without restarting it.
+Promotion removes the run's abort listener; pressing `Esc` after promotion
+stops the agent run, not the background process.
 
 The model is not woken on task completion yet. Completion is visible in the
 event stream and the task list; a future notification can enqueue a session

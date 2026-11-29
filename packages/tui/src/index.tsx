@@ -1477,8 +1477,28 @@ export function App({ options }: { options: TuiOptions }) {
     }
 
     if (key.ctrl && character === "b") {
-      if (screen === "tasks") setScreen("chat")
-      else if (screen === "chat" && !permission) openTasks()
+      if (screen === "tasks") {
+        setScreen("chat")
+      } else if (screen === "chat" && !permission) {
+        const client = clientRef.current
+        const sessionId = sessionRef.current
+        if (busy && client?.background && sessionId) {
+          void client
+            .background(sessionId)
+            .then((backgrounded) => {
+              if (backgrounded) {
+                appendSystem(
+                  "Moved the running command to background. Use /tasks to inspect it.",
+                )
+              } else {
+                openTasks()
+              }
+            })
+            .catch(() => openTasks())
+        } else {
+          openTasks()
+        }
+      }
       return
     }
 

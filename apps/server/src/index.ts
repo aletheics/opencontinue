@@ -298,6 +298,12 @@ export function createApp(
     })
   })
 
+  app.post("/v1/sessions/:id/background", (c) => {
+    const sessionId = c.req.param("id")
+    if (!store.get(sessionId)) return c.json({ error: "session not found" }, 404)
+    return c.json({ backgrounded: backgroundTasks.promote(sessionId) })
+  })
+
   app.post("/v1/sessions/:id/tasks/:taskId/stop", (c) => {
     const sessionId = c.req.param("id")
     if (!store.get(sessionId)) return c.json({ error: "session not found" }, 404)

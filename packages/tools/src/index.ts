@@ -28,8 +28,21 @@ export type BackgroundTaskStart = {
   callId?: string
 }
 
+export type ForegroundShellInput = {
+  sessionId: string
+  command: string
+  cwd: string
+  env?: NodeJS.ProcessEnv
+  runId?: string
+  callId?: string
+  timeoutMs?: number
+  signal?: AbortSignal
+}
+
 export type BackgroundTaskStarter = {
   start(input: BackgroundTaskStart): { id: string }
+  /** Run a foreground command that can later be promoted to a task. */
+  runForeground?(input: ForegroundShellInput): Promise<ToolOutput>
 }
 
 export type ToolContext = {
@@ -550,6 +563,19 @@ export const bashTool: Tool = {
         output: `Background task ${task.id} started: ${command}\nUse /tasks to view output or stop it.`,
         backgroundTaskId: task.id,
       }
+    }
+
+    if (context.background?.runForeground) {
+      return context.background.runForeground({
+        sessionId: context.sessionId,
+        command,
+        cwd: workdir,
+        env: context.env,
+        runId: context.runId,
+        callId: context.callId,
+        timeoutMs,
+        signal: context.signal,
+      })
     }
 
     const shell = resolveShell(command)
