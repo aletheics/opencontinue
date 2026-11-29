@@ -2429,7 +2429,7 @@ export function App({ options }: { options: TuiOptions }) {
               ) : (
                 <>
                   <Box marginTop={1}>
-                    <Text color={theme.inputBorder} wrap="truncate">
+                    <Text color={theme.assistant} wrap="truncate">
                       {rule}
                     </Text>
                   </Box>
@@ -2438,7 +2438,7 @@ export function App({ options }: { options: TuiOptions }) {
                     width={columns}
                     paddingX={2}
                     borderStyle="round"
-                    borderColor={theme.inputBorder}
+                    borderColor={theme.assistant}
                     borderTop={false}
                     borderLeft={false}
                     borderRight={false}
