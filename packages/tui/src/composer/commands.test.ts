@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest"
 
-import { HELP_TEXT, matchSlashCommands, SLASH_COMMANDS } from "./commands.js"
+import {
+  formatHelpText,
+  HELP_TEXT,
+  matchSlashCommands,
+  SLASH_COMMANDS,
+} from "./commands.js"
 
 describe("slash commands", () => {
   it("matches a bare prefix", () => {
@@ -25,5 +30,27 @@ describe("slash commands", () => {
     expect(HELP_TEXT).toContain("Shift+Tab  cycle Plan/Manual/Auto")
     expect(HELP_TEXT).toContain("Ctrl+O     expanded transcript")
     expect(HELP_TEXT).toContain("Ctrl+T     show or hide the task list")
+  })
+
+  it("adds project commands without overriding built-ins", () => {
+    const extra = [
+      { name: "/check", description: "Run checks" },
+      { name: "/help", description: "shadowed" },
+    ]
+    const commands = [
+      ...SLASH_COMMANDS,
+      ...extra.filter(
+        (command) =>
+          !SLASH_COMMANDS.some((builtin) => builtin.name === command.name),
+      ),
+    ]
+
+    expect(matchSlashCommands("/check", 5, commands)).toContainEqual({
+      name: "/check",
+      description: "Run checks",
+    })
+    const help = formatHelpText(extra)
+    expect(help).toContain("/check — Run checks")
+    expect(help.match(/\/help —/g)).toHaveLength(1)
   })
 })

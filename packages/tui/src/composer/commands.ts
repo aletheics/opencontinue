@@ -31,18 +31,30 @@ const KEY_HELP = [
   "Ctrl+C     exit",
 ]
 
-export const HELP_TEXT = `${SLASH_COMMANDS.map(
-  (command) => `${command.name} — ${command.description}`,
-).join("\n")}\n\nKeys\n${KEY_HELP.join("\n")}`
+export function formatHelpText(extra: SlashCommand[] = []): string {
+  const names = new Set(SLASH_COMMANDS.map((command) => command.name))
+  const commands = [
+    ...SLASH_COMMANDS,
+    ...extra.filter((command) => !names.has(command.name)),
+  ]
+  return `${commands
+    .map((command) => `${command.name} — ${command.description}`)
+    .join("\n")}\n\nKeys\n${KEY_HELP.join("\n")}`
+}
+
+export const HELP_TEXT = formatHelpText()
 
 /**
  * A command menu is active only for a bare slash token. Arguments close it.
  */
-export function matchSlashCommands(input: string, limit = 5): SlashCommand[] {
+export function matchSlashCommands(
+  input: string,
+  limit = 5,
+  commands: SlashCommand[] = SLASH_COMMANDS,
+): SlashCommand[] {
   if (!input.startsWith("/") || /\s/.test(input)) return []
   const query = input.split(/\s+/)[0] ?? "/"
-  return SLASH_COMMANDS.filter((command) => command.name.startsWith(query)).slice(
-    0,
-    Math.max(1, limit),
-  )
+  return commands
+    .filter((command) => command.name.startsWith(query))
+    .slice(0, Math.max(1, limit))
 }

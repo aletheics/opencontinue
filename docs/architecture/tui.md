@@ -39,7 +39,7 @@ Reference studied: `D:\soft\vscodefiles\continue\openclaude` (MIT), a Claude Cod
   - `Up`/`Down` input history
   - `Ctrl+D` exit when input is empty
   - Terminal scrollback handles normal scrolling; the transcript view adds `↑/↓` and `PgUp`/`PgDn`.
-- Slash commands: `/help`, `/clear`, `/model`, `/provider`, `/resume`, `/mode`, `/reasoning`, `/diff`, `/checkpoints`, `/rewind`, `/permissions`, `/tui`, `/status`, `/exit`.
+- Slash commands: `/help`, `/clear`, `/model`, `/provider`, `/resume`, `/mode`, `/reasoning`, `/diff`, `/checkpoints`, `/rewind`, `/permissions`, `/tui`, `/status`, `/exit`. Local sessions also load Markdown commands from `.opencontinue/command`, `.continue/commands`, and `.claude/commands`; the filename becomes `/name`, `description` comes from frontmatter, and the body is sent as the user prompt. `$ARGUMENTS`, `$ARGUMENTS[n]`, and `$n` are substituted; without a placeholder the arguments are appended as `ARGUMENTS: …`. Built-ins win on name collisions.
 - `/rewind` opens a checkpoint picker (newest first) and forks the conversation through the chosen event seq into a new session. The runtime `SessionStore.fork` copies events and leaves the source session untouched; the working tree is not restored, and the picker says so. HTTP exposes the same operation at `/v1/sessions/:id/fork`.
 - `/permissions` reads `health(sessionId)` and prints the effective mode plus the runtime broker's allow/ask/deny lists, including tools remembered with `a` for that session only. It is inspection only; editing rule files stays a manual, source-controlled action.
 - Slash menu above the prompt: borderless, filters as you type, `↑/↓` selects, `Tab` completes, `Enter` runs, `Esc` closes.

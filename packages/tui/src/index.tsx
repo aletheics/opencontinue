@@ -39,7 +39,13 @@ import {
 } from "./composer/mentions.js"
 import { historyIndexAfterMove, searchHistory } from "./composer/history.js"
 import { isPrintableInput } from "./composer/keys.js"
-import { HELP_TEXT, matchSlashCommands } from "./composer/commands.js"
+import {
+  formatHelpText,
+  HELP_TEXT,
+  matchSlashCommands,
+  SLASH_COMMANDS,
+  type SlashCommand,
+} from "./composer/commands.js"
 import { formatPermissions } from "./permissions/format.js"
 import { usePermissionPrompt } from "./permissions/use-permission-prompt.js"
 import { modeName, type PermissionMode } from "./permissions/types.js"
@@ -68,6 +74,11 @@ import {
 } from "./providers/selection.js"
 import { timelineLines } from "./transcript/format/index.js"
 import { filterSessions, sessionLabel } from "./session/labels.js"
+import {
+  composeProjectCommand,
+  loadProjectCommands,
+  type ProjectCommand,
+} from "./session/project-commands.js"
 import { stableStreamBoundary } from "./session/stream.js"
 import { partitionTimeline } from "./session/transcript.js"
 import {
@@ -187,6 +198,7 @@ export function App({ options }: { options: TuiOptions }) {
   const [historyCursor, setHistoryCursor] = useState(0)
   const [historySearchIndex, setHistorySearchIndex] = useState(0)
   const [workspaceFiles, setWorkspaceFiles] = useState<string[]>([])
+  const [projectCommands, setProjectCommands] = useState<ProjectCommand[]>([])
   const [filesLoading, setFilesLoading] = useState(false)
   const [fileIndex, setFileIndex] = useState(0)
   const [dismissedMention, setDismissedMention] = useState<string | null>(null)
@@ -311,6 +323,26 @@ export function App({ options }: { options: TuiOptions }) {
       .finally(() => setFilesLoading(false))
   }, [screen])
 
+  useEffect(() => {
+    if (options.url) {
+      setProjectCommands([])
+      return
+    }
+
+    let active = true
+    void loadProjectCommands(workspace)
+      .then((commands) => {
+        if (active) setProjectCommands(commands)
+      })
+      .catch(() => {
+        if (active) setProjectCommands([])
+      })
+
+    return () => {
+      active = false
+    }
+  }, [options.url, workspace])
+
   const filteredProviders = useMemo(
     () => filterProviders(providerQuery),
     [providerQuery],
@@ -343,7 +375,21 @@ export function App({ options }: { options: TuiOptions }) {
     setFileIndex(0)
   }, [mentionQuery])
 
-  const slashMatches = screen === "chat" ? matchSlashCommands(input, 8) : []
+  const projectSlashCommands = useMemo<SlashCommand[]>(() => {
+    const builtins = new Set(SLASH_COMMANDS.map((command) => command.name))
+    return projectCommands
+      .filter((command) => !builtins.has(command.name))
+      .map((command) => ({
+        name: command.name,
+        description: command.description,
+      }))
+  }, [projectCommands])
+  const allSlashCommands = useMemo(
+    () => [...SLASH_COMMANDS, ...projectSlashCommands],
+    [projectSlashCommands],
+  )
+  const slashMatches =
+    screen === "chat" ? matchSlashCommands(input, 8, allSlashCommands) : []
   const fileMenuOpen =
     screen === "chat" &&
     mentionQuery !== null &&
@@ -952,7 +998,7 @@ export function App({ options }: { options: TuiOptions }) {
     const name = text.split(/\s+/)[0]
     switch (name) {
       case "/help":
-        appendSystem(HELP_TEXT)
+        appendSystem(formatHelpText(projectSlashCommands))
         return true
       case "/clear":
         clearSession()
@@ -1156,17 +1202,7 @@ export function App({ options }: { options: TuiOptions }) {
     setDismissedMention(null)
   }
 
-  const send = (value: string) => {
-    const text = value.trim()
-    if (!text) return
-    if (text.startsWith("/")) {
-      setDraft("")
-      setHistory((items) => [...items, text])
-      setHistoryIndex(-1)
-      handleCommand(text)
-      return
-    }
-
+  const deliver = (text: string) => {
     const client = clientRef.current
     const sessionId = sessionRef.current
     if (!client || !sessionId) {
@@ -1174,18 +1210,6 @@ export function App({ options }: { options: TuiOptions }) {
       return
     }
 
-    if (busy) {
-      queuedRef.current.push(text)
-      setQueued((items) => [...items, text])
-      setDraft("")
-      setHistory((items) => [...items, text])
-      setHistoryIndex(-1)
-      return
-    }
-
-    setDraft("")
-    setHistory((items) => [...items, text])
-    setHistoryIndex(-1)
     setBusy(true)
     spinnerTipRef.current = pickSpinnerTip()
     activeRunIdRef.current = null
@@ -1205,12 +1229,63 @@ export function App({ options }: { options: TuiOptions }) {
     })
   }
 
+  const send = (value: string, recordHistory = true) => {
+    const text = value.trim()
+    if (!text) return
+
+    if (text.startsWith("/")) {
+      const name = text.split(/\s+/)[0] ?? ""
+      const builtin = SLASH_COMMANDS.some((command) => command.name === name)
+      const command = builtin
+        ? undefined
+        : projectCommands.find((item) => item.name === name)
+
+      setDraft("")
+      if (recordHistory) {
+        setHistory((items) => [...items, text])
+        setHistoryIndex(-1)
+      }
+
+      if (command) {
+        if (busy) {
+          queuedRef.current.push(text)
+          setQueued((items) => [...items, text])
+          return
+        }
+        deliver(
+          composeProjectCommand(
+            command,
+            text.slice(name.length).trim(),
+          ),
+        )
+        return
+      }
+
+      handleCommand(text)
+      return
+    }
+
+    setDraft("")
+    if (recordHistory) {
+      setHistory((items) => [...items, text])
+      setHistoryIndex(-1)
+    }
+
+    if (busy) {
+      queuedRef.current.push(text)
+      setQueued((items) => [...items, text])
+      return
+    }
+
+    deliver(text)
+  }
+
   useEffect(() => {
     if (busy || permission || queuedRef.current.length === 0) return
     const next = queuedRef.current.shift()
     if (next === undefined) return
     setQueued((items) => items.slice(1))
-    send(next)
+    send(next, false)
   }, [busy, permission])
 
   const submitInput = (value: string) => {

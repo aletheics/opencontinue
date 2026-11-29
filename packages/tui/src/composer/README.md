@@ -4,7 +4,7 @@
 
 **Files:**
 
-- `commands.ts` — slash command catalog, help text, and bare-prefix matching.
+- `commands.ts` — built-in slash command catalog, help text, extensible matching, and bare-prefix behavior. Project commands are loaded in `../session/project-commands.ts`.
 - `history.ts` — newest-first history search and cursor movement.
 - `mentions.ts` — `@file` token detection, ranked filtering over files and directories, platform-separator display, and token replacement.
 - `keys.ts` — printable-input predicate shared by pickers.

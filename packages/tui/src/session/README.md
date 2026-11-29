@@ -9,7 +9,8 @@
 - `todos.ts` — the newest todo tool call projected into the task panel.
 - `labels.ts` — readable session labels and session-list filtering.
 - `workspace.ts` — workspace name and git branch from `.git/HEAD`.
+- `project-commands.ts` — loads Markdown slash commands from project directories and expands their arguments.
 
-**Rule:** pure functions only. Session creation, subscriptions, sends, aborts, and permissions stay in `index.tsx`.
+**Rule:** display and project-file helpers only. Session creation, subscriptions, sends, aborts, and permissions stay in `index.tsx`.
 
 **Tests:** colocated `*.test.ts` files.

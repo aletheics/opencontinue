@@ -916,6 +916,44 @@ describe("TUI", () => {
     }
   }, 20000)
 
+  it("runs project slash commands as prompts", async () => {
+    await mkdir(path.join(home, ".opencontinue", "command"), { recursive: true })
+    await writeFile(
+      path.join(home, ".opencontinue", "command", "hello.md"),
+      "---\ndescription: Greet from a command\n---\n\nGreet $ARGUMENTS in one line.",
+    )
+
+    const { server, url } = await fakeProvider()
+    saveProviderConfig({ provider: "openai", baseUrl: url, model: "gpt-6.2" })
+    saveAuthConfig({ keys: { openai: "test" } })
+
+    const { stdin, lastFrame, frames, unmount } = render(<App options={{}} />)
+
+    try {
+      await ready(lastFrame)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+
+      stdin.write("/hello")
+      await vi.waitFor(
+        () => expect(lastFrame()).toContain("Greet from a command"),
+        { timeout: 5000 },
+      )
+
+      stdin.write(" world")
+      await vi.waitFor(() => expect(lastFrame()).toContain("› /hello world"))
+      stdin.write("\r")
+
+      await vi.waitFor(
+        () => expect(output(frames)).toContain("hello from tui"),
+        { timeout: 5000 },
+      )
+      expect(output(frames)).toContain("› Greet world in one line.")
+    } finally {
+      unmount()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }, 20000)
+
   it("completes @file mentions", async () => {
     await mkdir(path.join(home, "src"), { recursive: true })
     await writeFile(path.join(home, "src", "app.ts"), "export const app = 1\n")
