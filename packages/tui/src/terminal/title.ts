@@ -8,10 +8,19 @@ function clean(value: string, max = 80): string {
     .slice(0, max)
 }
 
+/**
+ * Last path segment, accepting either separator so a Windows workspace stays
+ * readable when the tests or the CLI run on another platform.
+ */
+function folderName(workspace: string, fallback: string): string {
+  const resolved = path.resolve(workspace).replace(/[\\/]+$/, "")
+  const folder = resolved.split(/[\\/]/).pop() ?? ""
+  return folder || fallback
+}
+
 /** Product title for the terminal tab: an OpenContinue mark plus folder. */
 export function terminalTitle(workspace: string): string {
-  const folder = path.basename(path.resolve(workspace)) || "workspace"
-  return `◈ OpenContinue · ${clean(folder, 48)}`
+  return `◈ OpenContinue · ${clean(folderName(workspace, "workspace"), 48)}`
 }
 
 /** OSC 0 names icon and tab; OSC 1/2 keep terminals that split the two. */
@@ -43,7 +52,7 @@ export function setTerminalTitle(
 
   const previous = process.title
   const title = options.title ?? terminalTitle(workspace)
-  const folder = path.basename(path.resolve(workspace)) || "Terminal"
+  const folder = folderName(workspace, "Terminal")
   stream.write(terminalTitleSequence(title))
   try {
     process.title = title
