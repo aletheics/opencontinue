@@ -1091,7 +1091,7 @@ describe("TUI", () => {
 
   it("stops a background task from the task list", async () => {
     const { server, url } = await fakeBackgroundProvider(
-      `node -e "setTimeout(() => {}, 10000)"`,
+      `node -e "require('fs').writeFileSync('bg-marker','started'); setTimeout(() => {}, 60000)"`,
     )
     saveProviderConfig({
       provider: "openai",
@@ -1112,6 +1112,14 @@ describe("TUI", () => {
 
       await vi.waitFor(
         () => expect(output(frames)).toContain("Background task"),
+        { timeout: 5000 },
+      )
+      // Stop only once the command is running so the kill reaches the whole
+      // tree instead of racing the shell that is still spawning it.
+      await vi.waitFor(
+        async () => {
+          await access(path.join(home, "bg-marker"))
+        },
         { timeout: 5000 },
       )
       stdin.write("\u0002")
