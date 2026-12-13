@@ -8,6 +8,8 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   { name: "/clear", description: "new session" },
   { name: "/model", description: "change model" },
   { name: "/provider", description: "change provider" },
+  { name: "/agent", description: "select an agent (build, plan, or custom)" },
+  { name: "/agents", description: "list agents" },
   { name: "/resume", description: "resume a session" },
   { name: "/mode", description: "cycle Plan/Manual/Auto" },
   { name: "/reasoning", description: "cycle reasoning effort" },

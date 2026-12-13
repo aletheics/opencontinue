@@ -13,3 +13,6 @@ Thumbs.db
 
 # Local reference screenshots
 /[1-7].png
+
+# Local reference checkout
+/opencode-dev/

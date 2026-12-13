@@ -10,6 +10,7 @@ import type {
 } from "@opencontinue/providers"
 import type { PermissionGate, ToolRegistry } from "@opencontinue/tools"
 
+import type { AgentDefinition } from "./agents.js"
 import type { BackgroundTaskManager } from "./background.js"
 import { projectHistory } from "./history.js"
 
@@ -26,6 +27,10 @@ export type RunAgentOptions = {
   permissions: PermissionGate
   workspace: string
   systemPrompt?: string
+  /** Selected agent: supplies the step budget and the run attribution. */
+  agent?: AgentDefinition
+  /** Model reference used for this run, when known. */
+  model?: string
   signal?: AbortSignal
   maxSteps?: number
   reasoningEffort?: ReasoningEffort
@@ -51,9 +56,15 @@ export async function runAgent(options: RunAgentOptions): Promise<void> {
   const runId = randomUUID()
 
   try {
-    store.append(sessionId, { type: "run.started", runId })
+    store.append(sessionId, {
+      type: "run.started",
+      runId,
+      ...(options.agent === undefined ? {} : { agent: options.agent.id }),
+      ...(options.model === undefined ? {} : { model: options.model }),
+    })
 
-    const maxSteps = options.maxSteps ?? DEFAULT_MAX_STEPS
+    const maxSteps =
+      options.maxSteps ?? options.agent?.steps ?? DEFAULT_MAX_STEPS
     let finished = false
 
     for (let step = 0; step < maxSteps; step++) {

@@ -13,8 +13,18 @@ export function buildEvent(
   switch (draft.type) {
     case "message.user":
       return { ...base, type: draft.type, text: draft.text }
+    case "agent.selected":
+      return { ...base, type: draft.type, agent: draft.agent }
+    case "model.selected":
+      return { ...base, type: draft.type, model: draft.model }
     case "run.started":
-      return { ...base, type: draft.type, runId: draft.runId }
+      return {
+        ...base,
+        type: draft.type,
+        runId: draft.runId,
+        ...(draft.agent === undefined ? {} : { agent: draft.agent }),
+        ...(draft.model === undefined ? {} : { model: draft.model }),
+      }
     case "message.assistant.delta":
       return { ...base, type: draft.type, runId: draft.runId, text: draft.text }
     case "run.completed":
@@ -111,6 +121,8 @@ export function buildEvent(
         input: draft.input,
         ...(draft.detail === undefined ? {} : { detail: draft.detail }),
         ...(draft.diff === undefined ? {} : { diff: draft.diff }),
+        ...(draft.action === undefined ? {} : { action: draft.action }),
+        ...(draft.resources === undefined ? {} : { resources: draft.resources }),
       }
     case "permission.resolved":
       return {
@@ -118,6 +130,8 @@ export function buildEvent(
         type: draft.type,
         requestId: draft.requestId,
         approved: draft.approved,
+        ...(draft.reply === undefined ? {} : { reply: draft.reply }),
+        ...(draft.message === undefined ? {} : { message: draft.message }),
       }
   }
 }
@@ -129,8 +143,17 @@ export function draftOf(event: SessionEvent): EventDraft | null {
       return null
     case "message.user":
       return { type: event.type, text: event.text }
+    case "agent.selected":
+      return { type: event.type, agent: event.agent }
+    case "model.selected":
+      return { type: event.type, model: event.model }
     case "run.started":
-      return { type: event.type, runId: event.runId }
+      return {
+        type: event.type,
+        runId: event.runId,
+        ...(event.agent === undefined ? {} : { agent: event.agent }),
+        ...(event.model === undefined ? {} : { model: event.model }),
+      }
     case "message.assistant.delta":
       return { type: event.type, runId: event.runId, text: event.text }
     case "run.completed":
@@ -218,12 +241,16 @@ export function draftOf(event: SessionEvent): EventDraft | null {
         input: event.input,
         ...(event.detail === undefined ? {} : { detail: event.detail }),
         ...(event.diff === undefined ? {} : { diff: event.diff }),
+        ...(event.action === undefined ? {} : { action: event.action }),
+        ...(event.resources === undefined ? {} : { resources: event.resources }),
       }
     case "permission.resolved":
       return {
         type: event.type,
         requestId: event.requestId,
         approved: event.approved,
+        ...(event.reply === undefined ? {} : { reply: event.reply }),
+        ...(event.message === undefined ? {} : { message: event.message }),
       }
   }
 }

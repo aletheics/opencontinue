@@ -1,5 +1,6 @@
 import {
   SessionEvent as SessionEventSchema,
+  type AgentsResponse,
   type BackgroundCommandResponse,
   type BackgroundTaskSnapshot,
   type BackgroundTasksResponse,
@@ -47,6 +48,11 @@ export type SessionSubscription = {
   close(): void
 }
 
+export type SessionSelection = {
+  agent?: string
+  model?: string
+}
+
 export interface OpenContinueClient {
   readonly baseUrl: string
   health(sessionId?: string): Promise<{
@@ -55,24 +61,42 @@ export interface OpenContinueClient {
     permissions?: PermissionPolicy
     reasoningEffort?: ReasoningEffort
     reasoningEfforts?: readonly ReasoningEffort[]
+    agent?: string
+    model?: string
   }>
   listSessions(): Promise<SessionSummary[]>
-  createSession(title?: string): Promise<SessionSnapshot>
+  createSession(
+    title?: string,
+    selection?: SessionSelection,
+  ): Promise<SessionSnapshot>
   getSession(sessionId: string): Promise<SessionSnapshot>
   /** List paths in the server's workspace for @file completion. */
   workspaceFiles?(options?: {
     includeDirectories?: boolean
     limit?: number
   }): Promise<string[]>
-  sendMessage(sessionId: string, text: string): Promise<void>
+  sendMessage(
+    sessionId: string,
+    text: string,
+    selection?: SessionSelection,
+  ): Promise<void>
   /** Run a user-typed shell command without a model turn, when supported. */
   runShell?(sessionId: string, command: string): Promise<void>
   abort(sessionId: string): Promise<void>
   resolvePermission(
     sessionId: string,
     requestId: string,
-    approved: boolean,
+    reply: boolean | "once" | "always" | "reject" | {
+      decision: "once" | "always" | "reject"
+      message?: string
+    },
   ): Promise<void>
+  /** List selectable agents, when the transport exposes them. */
+  listAgents?(): Promise<AgentsResponse>
+  /** Select an agent for a session. */
+  setAgent?(sessionId: string, agent: string): Promise<void>
+  /** Select a model reference for a session. */
+  setModel?(sessionId: string, model: string): Promise<void>
   /** Local transports can change the runtime policy; HTTP transports may not. */
   setPermissionMode?(mode: PermissionMode): Promise<void> | void
   /** Remember one tool for the current session, when the transport supports it. */
@@ -175,11 +199,31 @@ export class HttpSessionClient implements OpenContinueClient {
     permissions?: PermissionPolicy
     reasoningEffort?: ReasoningEffort
     reasoningEfforts?: readonly ReasoningEffort[]
+    agent?: string
+    model?: string
   }> {
     const query = sessionId
       ? `?sessionId=${encodeURIComponent(sessionId)}`
       : ""
     return this.request(`/health${query}`)
+  }
+
+  async listAgents(): Promise<AgentsResponse> {
+    return this.request("/v1/agents")
+  }
+
+  async setAgent(sessionId: string, agent: string): Promise<void> {
+    await this.request(`/v1/sessions/${encodeURIComponent(sessionId)}/agent`, {
+      method: "POST",
+      body: JSON.stringify({ agent }),
+    })
+  }
+
+  async setModel(sessionId: string, model: string): Promise<void> {
+    await this.request(`/v1/sessions/${encodeURIComponent(sessionId)}/model`, {
+      method: "POST",
+      body: JSON.stringify({ model }),
+    })
   }
 
   async setReasoningEffort(effort: ReasoningEffort): Promise<void> {
@@ -221,10 +265,17 @@ export class HttpSessionClient implements OpenContinueClient {
     return this.request("/v1/sessions")
   }
 
-  async createSession(title?: string): Promise<SessionSnapshot> {
+  async createSession(
+    title?: string,
+    selection: SessionSelection = {},
+  ): Promise<SessionSnapshot> {
     return this.request("/v1/sessions", {
       method: "POST",
-      body: JSON.stringify(title === undefined ? {} : { title }),
+      body: JSON.stringify({
+        ...(title === undefined ? {} : { title }),
+        ...(selection.agent === undefined ? {} : { agent: selection.agent }),
+        ...(selection.model === undefined ? {} : { model: selection.model }),
+      }),
     })
   }
 
@@ -269,10 +320,18 @@ export class HttpSessionClient implements OpenContinueClient {
     return response.files
   }
 
-  async sendMessage(sessionId: string, text: string): Promise<void> {
+  async sendMessage(
+    sessionId: string,
+    text: string,
+    selection: SessionSelection = {},
+  ): Promise<void> {
     await this.request(`/v1/sessions/${encodeURIComponent(sessionId)}/messages`, {
       method: "POST",
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({
+        text,
+        ...(selection.agent === undefined ? {} : { agent: selection.agent }),
+        ...(selection.model === undefined ? {} : { model: selection.model }),
+      }),
     })
   }
 
@@ -293,13 +352,24 @@ export class HttpSessionClient implements OpenContinueClient {
   async resolvePermission(
     sessionId: string,
     requestId: string,
-    approved: boolean,
+    reply:
+      | boolean
+      | "once"
+      | "always"
+      | "reject"
+      | { decision: "once" | "always" | "reject"; message?: string },
   ): Promise<void> {
+    const body =
+      typeof reply === "boolean"
+        ? { approved: reply }
+        : typeof reply === "string"
+          ? { decision: reply }
+          : reply
     await this.request(
       `/v1/sessions/${encodeURIComponent(sessionId)}/permissions/${encodeURIComponent(requestId)}`,
       {
         method: "POST",
-        body: JSON.stringify({ approved }),
+        body: JSON.stringify(body),
       },
     )
   }

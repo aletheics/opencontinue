@@ -2,10 +2,12 @@ import {
   ClientHttpError,
   type OpenContinueClient,
   type SessionEventListener,
+  type SessionSelection,
   type SessionSubscription,
 } from "@opencontinue/client"
-import type { SessionStore } from "@opencontinue/core"
+import { selectionOf, type SessionStore } from "@opencontinue/core"
 import type {
+  AgentsResponse,
   BackgroundTaskSnapshot,
   SessionEvent,
   SessionSnapshot,
@@ -14,11 +16,18 @@ import type {
 import type { ChatProvider, ReasoningEffort } from "@opencontinue/providers"
 import {
   BackgroundTaskManager,
+  composeSystemPrompt,
   DEFAULT_SYSTEM_PROMPT,
+  defaultAgent,
+  listAgents,
   loadProjectConfig,
+  mergeAgents,
   PermissionBroker,
+  resolveAgent,
   runAgent,
   runDirectShell,
+  toPermissionRule,
+  type AgentDefinition,
   type PermissionMode,
   type PermissionPolicy,
 } from "@opencontinue/runtime"
@@ -51,6 +60,9 @@ export class LocalSessionClient implements OpenContinueClient {
   private reasoningEffort: ReasoningEffort
   private readonly subscriptions = new Set<() => void>()
   private readonly activeRuns = new Map<string, AbortController>()
+  private readonly agents: AgentDefinition[]
+  private readonly defaultAgentId: string
+  private readonly defaultModel: string | undefined
   private closed = false
 
   constructor(options: LocalClientOptions) {
@@ -61,6 +73,9 @@ export class LocalSessionClient implements OpenContinueClient {
     this.reasoningEffort = options.reasoningEffort ?? "auto"
 
     const project = loadProjectConfig(options.workspace)
+    this.agents = mergeAgents(project.agents)
+    this.defaultAgentId = defaultAgent(this.agents, project.agent).id
+    this.defaultModel = project.model
     const base = options.systemPrompt ?? DEFAULT_SYSTEM_PROMPT
     this.systemPrompt = project.instructions
       ? `${base}\n\n${project.instructions}`
@@ -73,8 +88,39 @@ export class LocalSessionClient implements OpenContinueClient {
         ask: project.ask,
         deny: project.deny,
       },
+      {
+        rules: project.rules.map(toPermissionRule),
+        rulesForSession: (sessionId) => {
+          const selected = selectionOf(options.store.events(sessionId)).agent
+          return resolveAgent(
+            this.agents,
+            selected,
+            this.defaultAgentId,
+          ).permissions.map(toPermissionRule)
+        },
+      },
     )
     this.backgroundTasks = new BackgroundTaskManager(options.store)
+  }
+
+  async listAgents(): Promise<AgentsResponse> {
+    return {
+      agents: listAgents(this.agents, this.defaultAgentId),
+      default: this.defaultAgentId,
+    }
+  }
+
+  async setAgent(sessionId: string, agent: string): Promise<void> {
+    if (!this.store.get(sessionId)) throw new ClientHttpError(404, "session not found")
+    if (!this.agents.some((item) => item.id === agent)) {
+      throw new ClientHttpError(400, `unknown agent: ${agent}`)
+    }
+    this.store.append(sessionId, { type: "agent.selected", agent })
+  }
+
+  async setModel(sessionId: string, model: string): Promise<void> {
+    if (!this.store.get(sessionId)) throw new ClientHttpError(404, "session not found")
+    this.store.append(sessionId, { type: "model.selected", model })
   }
 
   setProvider(provider: ChatProvider): void {
@@ -95,13 +141,21 @@ export class LocalSessionClient implements OpenContinueClient {
     permissions?: { allow: string[]; ask: string[]; deny: string[] }
     reasoningEffort?: ReasoningEffort
     reasoningEfforts?: readonly ReasoningEffort[]
+    agent?: string
+    model?: string
   }> {
+    const selected = sessionId
+      ? selectionOf(this.store.events(sessionId))
+      : {}
+    const model = selected.model ?? this.defaultModel
     return {
       ok: true,
       permissionMode: this.permissions.getMode(),
       permissions: this.permissions.getPolicy(sessionId),
       reasoningEffort: this.reasoningEffort,
       reasoningEfforts: this.provider.reasoningEfforts ?? [],
+      agent: selected.agent ?? this.defaultAgentId,
+      ...(model === undefined ? {} : { model }),
     }
   }
 
@@ -113,8 +167,23 @@ export class LocalSessionClient implements OpenContinueClient {
     return this.store.list()
   }
 
-  async createSession(title = "OpenContinue session"): Promise<SessionSnapshot> {
+  async createSession(
+    title = "OpenContinue session",
+    selection: SessionSelection = {},
+  ): Promise<SessionSnapshot> {
     const session = this.store.create(title)
+    if (selection.agent !== undefined) {
+      this.store.append(session.id, {
+        type: "agent.selected",
+        agent: selection.agent,
+      })
+    }
+    if (selection.model !== undefined) {
+      this.store.append(session.id, {
+        type: "model.selected",
+        model: selection.model,
+      })
+    }
     return this.snapshot(session.id)
   }
 
@@ -139,12 +208,33 @@ export class LocalSessionClient implements OpenContinueClient {
     return this.snapshot(fork.id)
   }
 
-  async sendMessage(sessionId: string, text: string): Promise<void> {
+  async sendMessage(
+    sessionId: string,
+    text: string,
+    selection: SessionSelection = {},
+  ): Promise<void> {
     if (!this.store.get(sessionId)) throw new ClientHttpError(404, "session not found")
 
     if (this.activeRuns.has(sessionId)) {
       throw new ClientHttpError(409, "session is already running")
     }
+
+    const current = selectionOf(this.store.events(sessionId))
+    if (selection.agent !== undefined && selection.agent !== current.agent) {
+      if (!this.agents.some((agent) => agent.id === selection.agent)) {
+        throw new ClientHttpError(400, `unknown agent: ${selection.agent}`)
+      }
+      this.store.append(sessionId, { type: "agent.selected", agent: selection.agent })
+    }
+    if (selection.model !== undefined && selection.model !== current.model) {
+      this.store.append(sessionId, { type: "model.selected", model: selection.model })
+    }
+    const agent = resolveAgent(
+      this.agents,
+      selection.agent ?? current.agent,
+      this.defaultAgentId,
+    )
+    const model = selection.model ?? current.model ?? this.defaultModel
 
     this.store.append(sessionId, { type: "message.user", text })
     const controller = new AbortController()
@@ -156,7 +246,9 @@ export class LocalSessionClient implements OpenContinueClient {
       tools: this.tools,
       permissions: this.permissions,
       workspace: this.workspace,
-      systemPrompt: this.systemPrompt,
+      systemPrompt: composeSystemPrompt(this.systemPrompt, agent, ""),
+      agent,
+      ...(model === undefined ? {} : { model }),
       reasoningEffort: this.reasoningEffort,
       signal: controller.signal,
       backgroundTasks: this.backgroundTasks,
@@ -221,9 +313,23 @@ export class LocalSessionClient implements OpenContinueClient {
   async resolvePermission(
     sessionId: string,
     requestId: string,
-    approved: boolean,
+    reply:
+      | boolean
+      | "once"
+      | "always"
+      | "reject"
+      | { decision: "once" | "always" | "reject"; message?: string },
   ): Promise<void> {
-    if (!this.permissions.resolve(requestId, approved, sessionId)) {
+    const resolved =
+      typeof reply === "boolean"
+        ? this.permissions.resolve(requestId, reply, sessionId)
+        : this.permissions.resolveReply(
+            requestId,
+            typeof reply === "string" ? reply : reply.decision,
+            typeof reply === "object" ? reply.message : undefined,
+            sessionId,
+          )
+    if (!resolved) {
       throw new ClientHttpError(404, "permission request not found")
     }
   }

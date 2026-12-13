@@ -1,0 +1,200 @@
+import { describe, expect, it, vi } from "vitest"
+
+import { MemorySessionStore } from "@opencontinue/core"
+import { EchoProvider } from "@opencontinue/providers"
+import {
+  BackgroundTaskManager,
+  mergeAgents,
+  PermissionBroker,
+} from "@opencontinue/runtime"
+import { ToolRegistry, writeTool } from "@opencontinue/tools"
+
+import { createApp } from "./index.js"
+
+const headers = {
+  authorization: "Bearer test-token",
+  "content-type": "application/json",
+}
+
+function setup() {
+  const store = new MemorySessionStore()
+  const tasks = new BackgroundTaskManager(store)
+  const permissions = new PermissionBroker(store, "confirm")
+  const agents = mergeAgents([
+    {
+      id: "review",
+      name: "review",
+      description: "Review a diff",
+      mode: "primary",
+      hidden: false,
+      permissions: [{ action: "edit", resource: "*", effect: "deny" }],
+    },
+  ])
+  const app = createApp(
+    store,
+    new EchoProvider(),
+    "",
+    new ToolRegistry(),
+    permissions,
+    process.cwd(),
+    tasks,
+    { effort: "auto" },
+    { token: "test-token" },
+    { agents, defaultAgentId: "build" },
+  )
+  return { app, store, tasks, permissions, agents }
+}
+
+describe("agent API", () => {
+  it("lists agents with the default first", async () => {
+    const { app, tasks } = setup()
+    try {
+      const response = await app.request("/v1/agents", { headers })
+      expect(response.status).toBe(200)
+      const body = (await response.json()) as {
+        default: string
+        agents: Array<{ id: string }>
+      }
+      expect(body.default).toBe("build")
+      expect(body.agents.map((agent) => agent.id)).toEqual([
+        "build",
+        "plan",
+        "review",
+      ])
+    } finally {
+      tasks.close()
+    }
+  })
+
+  it("stores explicit agent and model selection on create", async () => {
+    const { app, tasks } = setup()
+    try {
+      const response = await app.request("/v1/sessions", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          title: "agents",
+          agent: "review",
+          model: "claude/claude-sonnet-5-5",
+        }),
+      })
+      expect(response.status).toBe(201)
+      expect(await response.json()).toMatchObject({
+        agent: "review",
+        model: "claude/claude-sonnet-5-5",
+      })
+    } finally {
+      tasks.close()
+    }
+  })
+
+  it("rejects an unknown agent and records a valid switch", async () => {
+    const { app, store, tasks } = setup()
+    try {
+      const created = await app.request("/v1/sessions", {
+        method: "POST",
+        headers,
+        body: "{}",
+      })
+      const session = (await created.json()) as { id: string }
+
+      const invalid = await app.request(`/v1/sessions/${session.id}/agent`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ agent: "missing" }),
+      })
+      expect(invalid.status).toBe(400)
+
+      const valid = await app.request(`/v1/sessions/${session.id}/agent`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ agent: "plan" }),
+      })
+      expect(valid.status).toBe(200)
+      expect(
+        store.events(session.id).find((event) => event.type === "agent.selected"),
+      ).toMatchObject({ agent: "plan" })
+    } finally {
+      tasks.close()
+    }
+  })
+
+  it("runs a prompt with the selected agent", async () => {
+    const { app, store, tasks } = setup()
+    try {
+      const created = await app.request("/v1/sessions", {
+        method: "POST",
+        headers,
+        body: "{}",
+      })
+      const session = (await created.json()) as { id: string }
+
+      const response = await app.request(`/v1/sessions/${session.id}/messages`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ text: "hello", agent: "plan" }),
+      })
+      expect(response.status).toBe(202)
+
+      await vi.waitFor(
+        () =>
+          expect(
+            store.events(session.id).some((event) => event.type === "run.completed"),
+          ).toBe(true),
+        { timeout: 5_000 },
+      )
+      expect(
+        store
+          .events(session.id)
+          .find((event) => event.type === "run.started"),
+      ).toMatchObject({ agent: "plan" })
+    } finally {
+      tasks.close()
+    }
+  })
+
+  it("resolves a permission reply with always", async () => {
+    const { app, store, contextless, tasks, permissions } = (() => {
+      const created = setup()
+      return { ...created, contextless: created.store.create() }
+    })()
+    try {
+      const pending = permissions.authorize(
+        writeTool,
+        { path: "a.txt" },
+        { workspace: process.cwd(), sessionId: contextless.id },
+      )
+      await vi.waitFor(() =>
+        expect(
+          store
+            .events(contextless.id)
+            .some((event) => event.type === "permission.requested"),
+        ).toBe(true),
+      )
+      const request = store
+        .events(contextless.id)
+        .find((event) => event.type === "permission.requested")
+      if (request?.type !== "permission.requested") throw new Error("request missing")
+
+      const response = await app.request(
+        `/v1/sessions/${contextless.id}/permissions/${request.requestId}`,
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ decision: "always" }),
+        },
+      )
+      expect(response.status).toBe(200)
+      await expect(pending).resolves.toMatchObject({ approved: true })
+
+      await expect(
+        permissions.authorize(writeTool, { path: "b.txt" }, {
+          workspace: process.cwd(),
+          sessionId: contextless.id,
+        }),
+      ).resolves.toMatchObject({ approved: true, reason: "allow" })
+    } finally {
+      tasks.close()
+    }
+  })
+})

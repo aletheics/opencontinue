@@ -83,6 +83,31 @@ Tools: `read`, `write`, `edit`, `glob`, `grep`, `bash`, `todo`. The `todo` tool 
 
 Execution modes: **Plan** reads and analyzes but never writes or runs shell commands; **Confirm** (default) allows reads and asks before `write`/`bash`; **Auto** (`--auto`) runs protected tools without per-action prompts. `--plan` selects Plan, and `--readonly` remains a compatibility alias. The TUI shows the active mode and cycles with `shift+tab`; the choice is saved to `~/.opencontinue/config.json` and survives restarts. Resolution order is explicit flag, saved preference, project `.opencontinue/opencontinue.json`, then Confirm. Mode changes go through the runtime broker, not a UI-side policy.
 
+Agents: `build` is the default and `plan` is read-only. Select one with `--agent <id>`, `/agent <id>`, or `opencontinue.json`; `/agents` lists them. Project agents come from the `agents` object or `.opencontinue/agent/*.md` frontmatter. Each agent can set `model`, `prompt`/`system`, `steps`, `mode` (`primary`, `subagent`, `all`), `hidden`, and `permissions`.
+
+```json
+{
+  "model": "claude/claude-sonnet-5-5",
+  "agent": "build",
+  "agents": {
+    "review": {
+      "description": "Review a diff",
+      "mode": "primary",
+      "prompt": "Review the diff for correctness bugs.",
+      "steps": 6,
+      "permissions": { "edit": "deny", "bash": "ask" }
+    }
+  },
+  "permissions": [
+    { "action": "read", "resource": "*", "effect": "allow" },
+    { "action": "read", "resource": "*.env", "effect": "ask" },
+    { "action": "bash", "resource": "rm *", "effect": "deny" }
+  ]
+}
+```
+
+Permission rules are ordered last-match-wins: put broad rules first and narrow overrides last. `*/?` wildcards match across path separators, as in OpenCode. The permission dialog replies `once`, `always` (remember for this session), or `reject` with optional feedback.
+
 Reasoning effort: OpenAI o-series/GPT-5/GPT-6 use `reasoning_effort`; Claude 3.7/4/5 models map `Low / Medium / High` to extended-thinking budgets. Cycle with `shift+R` when the prompt is empty or `/reasoning`. `Auto` sends no parameter; unsupported providers hide the control rather than sending unknown fields. The choice persists in the global config, and `OPENCONTINUE_REASONING_EFFORT` overrides it for CI.
 
 ## Checks

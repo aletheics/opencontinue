@@ -16,7 +16,9 @@ export type SessionRecord = {
 
 export type EventDraft =
   | { type: "message.user"; text: string }
-  | { type: "run.started"; runId: string }
+  | { type: "agent.selected"; agent: string }
+  | { type: "model.selected"; model: string }
+  | { type: "run.started"; runId: string; agent?: string; model?: string }
   | { type: "message.assistant.delta"; runId: string; text: string }
   | { type: "run.completed"; runId: string }
   | { type: "run.failed"; runId: string; error: string; interrupted?: boolean }
@@ -67,8 +69,16 @@ export type EventDraft =
       input: unknown
       detail?: string
       diff?: string
+      action?: string
+      resources?: string[]
     }
-  | { type: "permission.resolved"; requestId: string; approved: boolean }
+  | {
+      type: "permission.resolved"
+      requestId: string
+      approved: boolean
+      reply?: "once" | "always" | "reject"
+      message?: string
+    }
 
 export type SessionListener = (event: SessionEvent) => void
 

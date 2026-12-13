@@ -34,6 +34,8 @@ type ChatOptions = {
   readonly?: boolean
   plan?: boolean
   fullscreen?: boolean
+  agent?: string
+  model?: string
 }
 
 class ConversationClient {
@@ -141,7 +143,14 @@ async function withServer(
   const port = Number(options.port ?? process.env.OPENCONTINUE_PORT ?? 8787)
   const workspace = process.env.OPENCONTINUE_WORKSPACE ?? process.env.INIT_CWD ?? process.cwd()
   const store = createSessionStore({ workspace })
-  const running = startServer({ store, port, permissionMode: mode, workspace })
+  const running = startServer({
+    store,
+    port,
+    permissionMode: mode,
+    workspace,
+    ...(options.agent === undefined ? {} : { agent: options.agent }),
+    ...(options.model === undefined ? {} : { model: options.model }),
+  })
   console.log(`embedded server on http://127.0.0.1:${running.port}`)
   if (running.warning) console.warn(`provider: ${running.warning}`)
   else console.log(`provider: ${running.provider.id} (${running.provider.model})`)
@@ -225,6 +234,8 @@ async function serveCommand(options: {
   auto?: boolean
   readonly?: boolean
   plan?: boolean
+  agent?: string
+  model?: string
 }): Promise<void> {
   if (options.auto && (options.readonly || options.plan)) {
     throw new Error("--auto cannot be combined with --plan or --readonly")
@@ -244,6 +255,8 @@ async function serveCommand(options: {
     permissionMode: mode,
     workspace,
     token: options.token,
+    ...(options.agent === undefined ? {} : { agent: options.agent }),
+    ...(options.model === undefined ? {} : { model: options.model }),
   })
   console.log(`opencontinue server listening on http://127.0.0.1:${running.port}`)
   console.log(`auth token: ${running.token}`)
@@ -332,6 +345,8 @@ async function startTui(options: {
   url?: string
   token?: string
   fullscreen?: boolean
+  agent?: string
+  model?: string
 }): Promise<void> {
   if (options.auto && (options.readonly || options.plan)) {
     throw new Error("--auto cannot be combined with --plan or --readonly")
@@ -382,6 +397,8 @@ program
   .option("--plan", "Plan mode: read and analyze only; deny write and shell tools")
   .option("--readonly", "Alias for --plan")
   .option("--fullscreen", "Use the fullscreen TUI renderer")
+  .option("--agent <id>", "Agent for new sessions (build, plan, or a project agent)")
+  .option("--model <ref>", "Model reference, provider/model")
   .action(async (prompt: string | undefined, options: ChatOptions) => {
     if (options.auto && (options.plan || options.readonly)) {
       throw new Error("--auto cannot be combined with --plan or --readonly")
@@ -395,6 +412,8 @@ program
         url: options.url,
         token: options.token,
         fullscreen: options.fullscreen,
+        agent: options.agent,
+        model: options.model,
       })
     } else await chat(options)
   })
@@ -410,6 +429,8 @@ program
       auto: Boolean(program.opts().auto),
       plan: Boolean(program.opts().plan),
       readonly: Boolean(program.opts().readonly),
+      agent: program.opts().agent as string | undefined,
+      model: program.opts().model as string | undefined,
     }),
   )
 
@@ -424,6 +445,8 @@ program
       url: program.opts().url as string | undefined,
       token: program.opts().token as string | undefined,
       fullscreen: Boolean(program.opts().fullscreen),
+      agent: program.opts().agent as string | undefined,
+      model: program.opts().model as string | undefined,
     }),
   )
 

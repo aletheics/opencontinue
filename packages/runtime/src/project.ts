@@ -1,52 +1,80 @@
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, globSync, readFileSync, statSync } from "node:fs"
 import path from "node:path"
 
 import { normalizePermissionMode, type PermissionMode } from "./permissions.js"
 
+export type PermissionEffect = "allow" | "ask" | "deny"
+
+/** One rule in the OpenCode permission model. */
+export type PermissionRuleConfig = {
+  action: string
+  resource: string
+  effect: PermissionEffect
+}
+
+export type AgentModeConfig = "primary" | "subagent" | "all"
+
+/** A named agent from `opencontinue.json` or an agent Markdown file. */
+export type AgentConfig = {
+  id: string
+  name: string
+  description?: string
+  model?: string
+  prompt?: string
+  mode: AgentModeConfig
+  hidden: boolean
+  steps?: number
+  permissions: PermissionRuleConfig[]
+  disabled?: boolean
+}
+
 export type ProjectConfig = {
   permissionMode?: PermissionMode
+  /** Legacy tool-name lists, kept for projects written before rule sets. */
   allow: string[]
   ask: string[]
   deny: string[]
+  /** OpenCode-style rules; evaluated last-match-wins. */
+  rules: PermissionRuleConfig[]
   instructions: string
+  instructionsFiles: string[]
+  /** Default model reference, `provider/model`. */
+  model?: string
+  /** Default primary agent id. */
+  agent?: string
+  agents: AgentConfig[]
 }
 
 const MAX_INSTRUCTION_BYTES = 20_000
-const DEFAULT_INSTRUCTIONS = [".opencontinue/AGENTS.md"]
+const DEFAULT_INSTRUCTIONS = [".opencontinue/AGENTS.md", "AGENTS.md"]
+const CONFIG_CANDIDATES = [
+  ".opencontinue/opencontinue.json",
+  "opencontinue.json",
+]
+
+const MODES: readonly AgentModeConfig[] = ["primary", "subagent", "all"]
 
 /**
- * Reads `.opencontinue/opencontinue.json` and the configured instruction files.
- * Missing or malformed files are ignored; the server still starts.
+ * Reads project configuration and instruction files. Missing or malformed
+ * files are ignored; the server still starts.
  */
 export function loadProjectConfig(workspace: string): ProjectConfig {
   const root = path.resolve(workspace)
-  const configPath = path.join(root, ".opencontinue", "opencontinue.json")
+  const parsed = readProjectJson(root)
 
-  let parsed: Record<string, unknown> = {}
-  if (existsSync(configPath)) {
-    try {
-      const text = readFileSync(configPath, "utf8")
-      const clean = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
-      const value = JSON.parse(clean) as unknown
-      if (isRecord(value)) parsed = value
-    } catch {
-      parsed = {}
-    }
-  }
+  const permissions = parsed.permissions
+  const permissionMode = normalizePermissionMode(
+    isRecord(permissions) ? permissions.mode : undefined,
+  )
+  const allow = isRecord(permissions) ? stringList(permissions.allow) : []
+  const ask = isRecord(permissions) ? stringList(permissions.ask) : []
+  const deny = isRecord(permissions) ? stringList(permissions.deny) : []
 
-  const permissions = isRecord(parsed.permissions) ? parsed.permissions : {}
-  const permissionMode = normalizePermissionMode(permissions.mode)
-  const allow = stringList(permissions.allow)
-  const ask = stringList(permissions.ask)
-  const deny = stringList(permissions.deny)
+  const rules = parseRules(permissions)
 
-  const listed = Array.isArray(parsed.instructions)
-    ? parsed.instructions.filter((item): item is string => typeof item === "string")
-    : DEFAULT_INSTRUCTIONS
-
-  const instructions = listed
-    .map((item) => path.resolve(root, item))
-    .filter((file) => isInside(root, file) && existsSync(file))
+  const listed = instructionList(parsed.instructions)
+  const instructionsFiles = expandInstructions(root, listed)
+  const instructions = instructionsFiles
     .map((file) => {
       const text = readFileSync(file, "utf8")
       const clean = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
@@ -55,7 +83,226 @@ export function loadProjectConfig(workspace: string): ProjectConfig {
     .filter(Boolean)
     .join("\n\n")
 
-  return { permissionMode, allow, ask, deny, instructions }
+  const agents = [
+    ...parseConfigAgents(parsed.agents),
+    ...loadAgentFiles(root),
+  ]
+
+  return {
+    permissionMode,
+    allow,
+    ask,
+    deny,
+    rules,
+    instructions,
+    instructionsFiles,
+    ...(typeof parsed.model === "string" && parsed.model.trim()
+      ? { model: parsed.model.trim() }
+      : {}),
+    ...(typeof parsed.agent === "string" && parsed.agent.trim()
+      ? { agent: parsed.agent.trim() }
+      : {}),
+    agents,
+  }
+}
+
+function readProjectJson(root: string): Record<string, unknown> {
+  for (const candidate of CONFIG_CANDIDATES) {
+    const file = path.join(root, candidate)
+    if (!existsSync(file)) continue
+    try {
+      const text = readFileSync(file, "utf8")
+      const clean = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
+      const value = JSON.parse(clean) as unknown
+      if (isRecord(value)) return value
+    } catch {
+      // Try the next candidate.
+    }
+  }
+  return {}
+}
+
+/** Rules may be an array of `{action, resource, effect}` or an object shorthand. */
+function parseRules(value: unknown): PermissionRuleConfig[] {
+  if (Array.isArray(value)) {
+    return value.flatMap((item) => {
+      if (!isRecord(item)) return []
+      const action = typeof item.action === "string" ? item.action : undefined
+      const resource = typeof item.resource === "string" ? item.resource : undefined
+      const effect = normalizeEffect(item.effect)
+      if (!action || !resource || !effect) return []
+      return [{ action, resource, effect }]
+    })
+  }
+  if (!isRecord(value)) return []
+  // `{ bash: "ask", edit: "deny" }` shorthand.
+  return Object.entries(value).flatMap(([action, effect]) => {
+    const normalized = normalizeEffect(effect)
+    return normalized ? [{ action, resource: "*", effect: normalized }] : []
+  })
+}
+
+function normalizeEffect(value: unknown): PermissionEffect | undefined {
+  return value === "allow" || value === "ask" || value === "deny"
+    ? value
+    : undefined
+}
+
+function instructionList(value: unknown): string[] {
+  if (typeof value === "string") return [value]
+  if (!Array.isArray(value)) return DEFAULT_INSTRUCTIONS
+  const items = value.filter((item): item is string => typeof item === "string")
+  return items.length > 0 ? items : DEFAULT_INSTRUCTIONS
+}
+
+/** Expands workspace-relative globs, dropping paths that escape the workspace. */
+function expandInstructions(root: string, listed: string[]): string[] {
+  const files: string[] = []
+  for (const entry of listed) {
+    const pattern = entry.replace(/\\/g, "/")
+    if (pattern.includes("*") || pattern.includes("?")) {
+      const matched = globSync(pattern, { cwd: root })
+        .map((item) => path.resolve(root, String(item)))
+        .sort()
+      for (const file of matched) {
+        if (inside(root, file) && isFile(file)) files.push(file)
+      }
+      continue
+    }
+    const file = path.resolve(root, entry)
+    if (inside(root, file) && isFile(file)) files.push(file)
+  }
+  return [...new Set(files)]
+}
+
+function isFile(file: string): boolean {
+  try {
+    return statSync(file).isFile()
+  } catch {
+    return false
+  }
+}
+
+function parseConfigAgents(value: unknown): AgentConfig[] {
+  if (!isRecord(value)) return []
+  const agents: AgentConfig[] = []
+  for (const [id, entry] of Object.entries(value)) {
+    if (!isRecord(entry)) continue
+    const mode = MODES.find((item) => item === entry.mode) ?? "all"
+    const steps = positiveInt(entry.steps)
+    const disabled = entry.disabled === true
+    agents.push({
+      id,
+      name:
+        typeof entry.name === "string" && entry.name.trim()
+          ? entry.name.trim()
+          : id,
+      ...(typeof entry.description === "string"
+        ? { description: entry.description }
+        : {}),
+      ...(typeof entry.model === "string" ? { model: entry.model } : {}),
+      ...(typeof entry.prompt === "string"
+        ? { prompt: entry.prompt }
+        : typeof entry.system === "string"
+          ? { prompt: entry.system }
+          : {}),
+      mode,
+      hidden: entry.hidden === true,
+      ...(steps === undefined ? {} : { steps }),
+      permissions: parseRules(entry.permissions),
+      ...(disabled ? { disabled } : {}),
+    })
+  }
+  return agents
+}
+
+/**
+ * Reads `.opencontinue/agent/*.md` files. The frontmatter supplies id,
+ * description, mode, model, steps, and hidden; the body is the prompt.
+ */
+function loadAgentFiles(root: string): AgentConfig[] {
+  const directory = path.join(root, ".opencontinue", "agent")
+  if (!existsSync(directory)) return []
+  const files = globSync("*.md", { cwd: directory }).map((item) =>
+    path.resolve(directory, String(item)),
+  )
+  const agents: AgentConfig[] = []
+  for (const file of files) {
+    const text = readFileSync(file, "utf8")
+    const clean = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
+    const parsed = parseFrontmatter(clean)
+    const id = path.basename(file, path.extname(file))
+    const mode = MODES.find((item) => item === parsed.meta.mode) ?? "subagent"
+    const steps = positiveInt(parsed.meta.steps)
+    agents.push({
+      id,
+      name:
+        typeof parsed.meta.name === "string" && parsed.meta.name.trim()
+          ? parsed.meta.name.trim()
+          : id,
+      ...(typeof parsed.meta.description === "string"
+        ? { description: parsed.meta.description }
+        : {}),
+      ...(typeof parsed.meta.model === "string"
+        ? { model: parsed.meta.model }
+        : {}),
+      ...(parsed.body ? { prompt: parsed.body } : {}),
+      mode,
+      hidden: parsed.meta.hidden === true || parsed.meta.hidden === "true",
+      ...(steps === undefined ? {} : { steps }),
+      permissions: parseRules(parsed.meta.permissions),
+    })
+  }
+  return agents
+}
+
+type Frontmatter = {
+  meta: Record<string, unknown>
+  body: string
+}
+
+/** A small frontmatter reader: `key: value` lines plus `key: [a, b]` lists. */
+export function parseFrontmatter(text: string): Frontmatter {
+  const normalized = text.replace(/\r\n/g, "\n")
+  if (!normalized.startsWith("---\n")) return { meta: {}, body: text.trim() }
+  const end = normalized.indexOf("\n---", 4)
+  if (end < 0) return { meta: {}, body: text.trim() }
+
+  const meta: Record<string, unknown> = {}
+  for (const line of normalized.slice(4, end).split("\n")) {
+    const match = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line.trim())
+    if (!match) continue
+    const key = match[1]!
+    const raw = match[2]!.trim()
+    if (!raw) continue
+    if (raw.startsWith("[") && raw.endsWith("]")) {
+      meta[key] = raw
+        .slice(1, -1)
+        .split(",")
+        .map((item) => item.trim().replace(/^["']|["']$/g, ""))
+        .filter(Boolean)
+    } else if (raw === "true" || raw === "false") {
+      meta[key] = raw === "true"
+    } else if (/^\d+$/.test(raw)) {
+      meta[key] = Number(raw)
+    } else {
+      meta[key] = raw.replace(/^["']|["']$/g, "")
+    }
+  }
+
+  const body = normalized.slice(end + 4).replace(/^-+\s*/, "").trim()
+  return { meta, body }
+}
+
+function positiveInt(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isInteger(value) && value > 0) {
+    return value
+  }
+  if (typeof value === "string" && /^\d+$/.test(value)) {
+    const parsed = Number(value)
+    return parsed > 0 ? parsed : undefined
+  }
+  return undefined
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -68,7 +315,7 @@ function stringList(value: unknown): string[] {
     : []
 }
 
-function isInside(root: string, file: string): boolean {
+function inside(root: string, file: string): boolean {
   const relative = path.relative(root, file)
   return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative)
 }

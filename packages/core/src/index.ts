@@ -1,6 +1,6 @@
 export * from "./types.js"
 export { buildEvent, draftOf } from "./events.js"
-export { projectMessages, snapshotOf, summarize } from "./projection.js"
+export { projectMessages, selectionOf, snapshotOf, summarize } from "./projection.js"
 export { MemorySessionStore } from "./memory.js"
 export { SqliteSessionStore } from "./sqlite.js"
 export { createSessionStore, type CreateSessionStoreOptions } from "./factory.js"

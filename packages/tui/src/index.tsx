@@ -130,6 +130,10 @@ export type TuiOptions = {
   url?: string
   token?: string
   fullscreen?: boolean
+  /** Default agent for new sessions. */
+  agent?: string
+  /** Default model reference, `provider/model`. */
+  model?: string
 }
 
 type Screen =
@@ -160,6 +164,14 @@ export function App({ options }: { options: TuiOptions }) {
   )
   const [permissionMode, setPermissionMode] = useState<PermissionMode>(
     configuredMode ?? "confirm",
+  )
+  const [agentName, setAgentName] = useState<string>(options.agent ?? "build")
+  const sessionSelection = useMemo(
+    () => ({
+      ...(options.agent === undefined ? {} : { agent: options.agent }),
+      ...(options.model === undefined ? {} : { model: options.model }),
+    }),
+    [],
   )
   const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>(
     initial.reasoningEffort ?? "auto",
@@ -589,7 +601,9 @@ export function App({ options }: { options: TuiOptions }) {
     permissionMode?: PermissionMode
     reasoningEffort?: ReasoningEffort
     reasoningEfforts?: readonly ReasoningEffort[]
+    agent?: string
   }) => {
+    if (result.agent) setAgentName(result.agent)
     if (result.permissionMode) {
       setPermissionMode(result.permissionMode)
       permissionModeRef.current = result.permissionMode
@@ -837,7 +851,7 @@ export function App({ options }: { options: TuiOptions }) {
     subscriptionRef.current = subscription
 
     void client
-      .health()
+      .health(sessionId)
       .then(applyClientCapabilities)
       .catch(() => {})
   }
@@ -871,7 +885,7 @@ export function App({ options }: { options: TuiOptions }) {
       }
       const session = sessionId
         ? { id: sessionId }
-        : await client.createSession("OpenContinue TUI")
+        : await client.createSession("OpenContinue TUI", sessionSelection)
       attachSession(
         client,
         session.id,
@@ -912,7 +926,7 @@ export function App({ options }: { options: TuiOptions }) {
       }
       const session = sessionId
         ? { id: sessionId }
-        : await client.createSession("OpenContinue TUI")
+        : await client.createSession("OpenContinue TUI", sessionSelection)
       attachSession(
         client,
         session.id,
@@ -962,7 +976,7 @@ export function App({ options }: { options: TuiOptions }) {
     if (current) void client.abort(current).catch(() => {})
 
     void (async () => {
-      const session = await client.createSession("OpenContinue TUI")
+      const session = await client.createSession("OpenContinue TUI", sessionSelection)
       attachSession(
         client,
         session.id,
@@ -1201,6 +1215,78 @@ export function App({ options }: { options: TuiOptions }) {
         setProviderIndex(initialProviderIndex(preset?.id ?? initial.provider))
         setScreen("provider")
         return true
+      case "/agents": {
+        const client = clientRef.current
+        if (!client?.listAgents) {
+          appendSystem("Agent selection is not available in this transport.")
+          return true
+        }
+        void client
+          .listAgents()
+          .then((result) =>
+            appendSystem(
+              result.agents
+                .map(
+                  (agent) =>
+                    `${agent.id === agentName ? "›" : " "} ${agent.id} — ${agent.description ?? agent.name}`,
+                )
+                .join("\n"),
+            ),
+          )
+          .catch((error) =>
+            appendSystem(
+              `Could not list agents: ${error instanceof Error ? error.message : String(error)}`,
+            ),
+          )
+        return true
+      }
+      case "/agent": {
+        const client = clientRef.current
+        const sessionId = sessionRef.current
+        const requested = text.split(/\s+/)[1]
+        if (!client?.listAgents) {
+          appendSystem("Agent selection is not available in this transport.")
+          return true
+        }
+        if (!requested) {
+          void client
+            .listAgents()
+            .then((result) =>
+              appendSystem(
+                [
+                  `Current agent: ${agentName}`,
+                  ...result.agents.map(
+                    (agent) =>
+                      `${agent.id === agentName ? "›" : " "} ${agent.id} — ${agent.description ?? agent.name}`,
+                  ),
+                  "Usage: /agent <id>",
+                ].join("\n"),
+              ),
+            )
+            .catch((error) =>
+              appendSystem(
+                `Could not list agents: ${error instanceof Error ? error.message : String(error)}`,
+              ),
+            )
+          return true
+        }
+        if (!sessionId || !client.setAgent) {
+          appendSystem("Start a session before selecting an agent.")
+          return true
+        }
+        void client
+          .setAgent(sessionId, requested)
+          .then(() => {
+            setAgentName(requested)
+            appendSystem(`Agent: ${requested}`)
+          })
+          .catch((error) =>
+            appendSystem(
+              `Could not select agent: ${error instanceof Error ? error.message : String(error)}`,
+            ),
+          )
+        return true
+      }
       case "/resume":
       case "/sessions":
         openSessions()
@@ -1296,6 +1382,7 @@ export function App({ options }: { options: TuiOptions }) {
         appendSystem(
           [
             `session: ${sessionRef.current ?? "-"}`,
+            `agent: ${agentName}`,
             `provider: ${preset?.label ?? "-"}`,
             `model: ${options.url ? "remote" : model}`,
             `effort: ${reasoningEffort}`,
@@ -1432,7 +1519,7 @@ export function App({ options }: { options: TuiOptions }) {
 
     beginRun()
 
-    void client.sendMessage(sessionId, text).catch((error) => {
+    void client.sendMessage(sessionId, text, sessionSelection).catch((error) => {
       failRun("Send failed", error)
     })
   }

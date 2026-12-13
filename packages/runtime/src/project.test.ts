@@ -83,4 +83,103 @@ describe("loadProjectConfig", () => {
 
     expect(config.instructions).toBe("")
   })
+
+  it("reads OpenCode-style rules, model, agents, and default agent", async () => {
+    const workspace = await makeWorkspace()
+    await mkdir(path.join(workspace, ".opencontinue"), { recursive: true })
+    await writeFile(
+      path.join(workspace, ".opencontinue", "opencontinue.json"),
+      JSON.stringify({
+        model: "claude/claude-sonnet-5-5",
+        agent: "review",
+        permissions: [
+          { action: "read", resource: "*", effect: "allow" },
+          { action: "read", resource: "*.env", effect: "ask" },
+          { action: "bash", resource: "rm *", effect: "deny" },
+          { action: "edit", effect: "allow" },
+        ],
+        agents: {
+          review: {
+            description: "Review a diff",
+            prompt: "Review carefully.",
+            mode: "primary",
+            model: "claude/claude-opus-5-5",
+            steps: 6,
+            permissions: { edit: "deny" },
+          },
+          child: { mode: "subagent", hidden: true },
+        },
+      }),
+    )
+
+    const config = loadProjectConfig(workspace)
+
+    expect(config.model).toBe("claude/claude-sonnet-5-5")
+    expect(config.agent).toBe("review")
+    expect(config.rules).toEqual([
+      { action: "read", resource: "*", effect: "allow" },
+      { action: "read", resource: "*.env", effect: "ask" },
+      { action: "bash", resource: "rm *", effect: "deny" },
+    ])
+    expect(config.agents.find((item) => item.id === "review")).toMatchObject({
+      name: "review",
+      description: "Review a diff",
+      prompt: "Review carefully.",
+      mode: "primary",
+      steps: 6,
+      permissions: [{ action: "edit", resource: "*", effect: "deny" }],
+    })
+    expect(config.agents.find((item) => item.id === "child")).toMatchObject({
+      mode: "subagent",
+      hidden: true,
+    })
+  })
+
+  it("loads agent Markdown files with frontmatter", async () => {
+    const workspace = await makeWorkspace()
+    const dir = path.join(workspace, ".opencontinue", "agent")
+    await mkdir(dir, { recursive: true })
+    await writeFile(
+      path.join(dir, "tester.md"),
+      [
+        "---",
+        "description: Run tests",
+        "mode: primary",
+        "model: deepseek/deepseek-chat",
+        "steps: 3",
+        "hidden: true",
+        "---",
+        "You run tests.",
+      ].join("\n"),
+    )
+
+    const config = loadProjectConfig(workspace)
+    expect(config.agents.find((item) => item.id === "tester")).toMatchObject({
+      description: "Run tests",
+      mode: "primary",
+      model: "deepseek/deepseek-chat",
+      steps: 3,
+      hidden: true,
+      prompt: "You run tests.",
+    })
+  })
+
+  it("expands instruction globs inside the workspace only", async () => {
+    const workspace = await makeWorkspace()
+    await mkdir(path.join(workspace, "docs"), { recursive: true })
+    await writeFile(path.join(workspace, "docs", "a.md"), "alpha")
+    await writeFile(path.join(workspace, "docs", "b.md"), "beta")
+    await writeFile(
+      path.join(workspace, "opencontinue.json"),
+      JSON.stringify({ instructions: ["docs/*.md"] }),
+    )
+
+    const config = loadProjectConfig(workspace)
+    expect(config.instructionsFiles.map((file) => path.basename(file))).toEqual([
+      "a.md",
+      "b.md",
+    ])
+    expect(config.instructions).toContain("alpha")
+    expect(config.instructions).toContain("beta")
+  })
 })

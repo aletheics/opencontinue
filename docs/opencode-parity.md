@@ -46,13 +46,13 @@ Legend: **done**, **partial**, **planned**, **out**.
 
 ### 3.1 Agents and models
 
-- **partial** one implicit agent; model chosen globally.
-- **planned** `build` and `plan` primary agents; config-defined agents;
-  per-agent model, prompt, steps, permissions, hidden and mode
-  (`primary`/`subagent`/`all`).
+- **done** `build` and `plan` primary agents; config-defined agents from
+  `opencontinue.json` and `.opencontinue/agent/*.md`; per-agent model, prompt,
+  steps, permissions, hidden and mode (`primary`/`subagent`/`all`).
+- **done** agent and model selection stored as `agent.selected` and
+  `model.selected` events; `/v1/agents`, `/agent`, and `/agents` in the TUI.
 - **planned** model catalog with provider, model id, context limit, cost,
-  reasoning variants; `provider/model#variant` references.
-- **planned** agent and model selection stored per session.
+  reasoning variants; `provider/model#variant` switching for a live session.
 
 ### 3.2 Tools
 
@@ -76,12 +76,12 @@ Legend: **done**, **partial**, **planned**, **out**.
 
 ### 3.3 Permissions
 
-- **partial** mode (`plan`/`confirm`/`auto`) + tool allow/ask/deny.
-- **planned** rule sets `{action, resource, effect}` with wildcard matching and
-  last-match-wins; per-agent and per-session rules; saved "always" approvals
-  scoped to the project; reject with feedback; URL-site scoping for webfetch;
-  command-pattern scoping for shell.
-- **planned** permission dialog replies `once` / `always` / `reject`.
+- **done** mode (`plan`/`confirm`/`auto`) + legacy tool allow/ask/deny.
+- **done** rule sets `{action, resource, effect}` with wildcard matching and
+  last-match-wins; per-agent rules; per-session saved "always" approvals;
+  reject with feedback; `once` / `always` / `reject` replies.
+- **planned** project-persisted saved approvals; URL-site scoping for webfetch;
+  command-pattern presets.
 
 ### 3.4 Sessions
 
@@ -95,12 +95,11 @@ Legend: **done**, **partial**, **planned**, **out**.
 
 ### 3.5 Config and project context
 
-- **partial** global provider config, project permissions/instructions.
-- **planned** OpenCode-style keys: `model`, `agent`, `agents`, `permissions`
-  rule arrays, `instructions` globs, `commands`, `skills`, `providers`, `mcp`,
-  `compaction`, `share` (ignored), `lsp` (parsed, unused).
-- **planned** JSONC parsing and `{env:VAR}` / `{file:path}` substitution.
-- **planned** continue reading legacy `permissions: {mode, allow, ask, deny}`.
+- **done** OpenCode-style keys: `model`, `agent`, `agents`, `permissions`
+  rule arrays (or action shorthand), `instructions` globs; agent Markdown
+  frontmatter; legacy `permissions: {mode, allow, ask, deny}` still loads.
+- **planned** JSONC parsing, `{env:VAR}` / `{file:path}` substitution,
+  `commands`, `skills`, `providers`, `mcp`, `compaction`.
 
 ### 3.6 Providers
 
@@ -124,8 +123,10 @@ Legend: **done**, **partial**, **planned**, **out**.
 
 - **done** TUI, headless run, serve, sessions, checks, doctor, import, setup,
   config.
-- **planned** `run` flags `--agent`, `--model`, `--session`, `--continue`,
-  `--fork`, `--file`, `--format json`.
+- **done** `--agent <id>` and `--model <provider/model>` on the TUI, headless,
+  and server entrypoints.
+- **planned** `run` flags `--session`, `--continue`, `--fork`, `--file`,
+  `--format json`.
 - **planned** `models`, `agent list`, `session list/delete/export/import`,
   `stats`, `mcp`, `auth`.
 - **out** `upgrade`, `service`, `machine`, `pair`, `acp`.
@@ -134,14 +135,16 @@ Legend: **done**, **partial**, **planned**, **out**.
 
 - **done** sessions CRUD-lite, messages, shell, abort, permissions, tasks,
   workspace files, SSE replay.
-- **planned** agents, models, session rename/delete/archive, compaction,
-  revert, stats, config reload.
+- **done** `GET /v1/agents`, `POST /v1/sessions/:id/agent`,
+  `POST /v1/sessions/:id/model`, permission `decision` replies.
+- **planned** models, session rename/delete/archive, compaction, revert, stats,
+  config reload.
 
 ## 4. Delivery order
 
 Each item is one commit-sized slice with tests.
 
-### P0 — foundations
+### P0 — foundations (done)
 
 1. **Config and agents.** OpenCode-style project config, agent registry
    (`build`, `plan`, custom), per-agent system prompt/steps/model, legacy

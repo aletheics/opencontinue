@@ -5,9 +5,13 @@ import { MemorySessionStore } from "@opencontinue/core"
 import type { Tool, ToolContext } from "@opencontinue/tools"
 
 import {
+  evaluatePermissionRules,
   isHighRiskCommand,
+  matchPermissionPattern,
   normalizePermissionMode,
+  permissionActionForTool,
   permissionDetail,
+  permissionResources,
   PermissionBroker,
   type PermissionPolicy,
 } from "./permissions.js"
@@ -295,5 +299,114 @@ describe("PermissionBroker", () => {
     expect(broker.resolve(request.requestId, true)).toBe(true)
     await expect(pending).resolves.toMatchObject({ approved: true, reason: "user" })
     expect(store.events(session.id).some((event) => event.type === "permission.resolved")).toBe(true)
+  })
+})
+
+describe("permission rules", () => {
+  it("matches globs, wildcards, and path case", () => {
+    expect(matchPermissionPattern("*", "anything")).toBe(true)
+    expect(matchPermissionPattern("*.env", "config/.env")).toBe(true)
+    expect(matchPermissionPattern("*.env", "config/.env.local")).toBe(false)
+    expect(matchPermissionPattern("src/*.ts", "src/a.ts")).toBe(true)
+    // `*` crosses path separators, matching OpenCode's wildcard evaluator.
+    expect(matchPermissionPattern("src/*.ts", "src/nested/a.ts")).toBe(true)
+    expect(matchPermissionPattern("*.env", "A.ENV", { caseInsensitive: true })).toBe(true)
+  })
+
+  it("evaluates last-match-wins", () => {
+    const rules = [
+      { action: "*", resource: "*", effect: "allow" },
+      { action: "edit", resource: "*", effect: "deny" },
+      { action: "read", resource: "*.env", effect: "ask" },
+    ] as const
+    expect(evaluatePermissionRules(rules, ["read"], ["src/a.ts"])).toBe("allow")
+    expect(evaluatePermissionRules(rules, ["edit"], ["src/a.ts"])).toBe("deny")
+    expect(evaluatePermissionRules(rules, ["read"], [".env"])).toBe("ask")
+    expect(evaluatePermissionRules(rules, ["todo"], [])).toBe("allow")
+    expect(evaluatePermissionRules([], ["read"], ["a"])).toBeUndefined()
+  })
+
+  it("maps tool names and resources for rule evaluation", () => {
+    expect(permissionActionForTool("write")).toBe("edit")
+    expect(permissionActionForTool("edit")).toBe("edit")
+    expect(permissionActionForTool("bash")).toBe("bash")
+    expect(permissionResources("bash", { command: "npm  test" })).toEqual([
+      "npm test",
+    ])
+    expect(permissionResources("read", { path: "a.txt" })).toEqual(["a.txt"])
+    expect(permissionResources("todo", { todos: [] })).toEqual([])
+  })
+
+  it("applies project rules before mode defaults", async () => {
+    const store = new MemorySessionStore()
+    const session = store.create()
+    const context: ToolContext = { workspace: process.cwd(), sessionId: session.id }
+    const broker = new PermissionBroker(store, "confirm", undefined, {
+      rules: [
+        { action: "edit", resource: "*", effect: "ask" },
+        { action: "edit", resource: "dist/*", effect: "allow" },
+        { action: "bash", resource: "*", effect: "deny" },
+      ],
+    })
+
+    await expect(
+      broker.authorize(writeTool, { path: "dist/a.txt" }, context),
+    ).resolves.toMatchObject({ approved: true, reason: "allow" })
+
+    await expect(broker.authorize(bashTool, {}, context)).resolves.toMatchObject({
+      approved: false,
+    })
+    expect(
+      store.events(session.id).some((event) => event.type === "permission.requested"),
+    ).toBe(false)
+
+    const pending = broker.authorize(writeTool, { path: "src/a.txt" }, context)
+    const request = store
+      .events(session.id)
+      .find((event) => event.type === "permission.requested")
+    if (request?.type !== "permission.requested") throw new Error("request missing")
+    expect(request).toMatchObject({
+      action: "edit",
+      resources: ["src/a.txt"],
+    })
+    broker.resolveReply(request.requestId, "reject", "not this file")
+    await expect(pending).resolves.toMatchObject({ approved: false })
+    expect(
+      store
+        .events(session.id)
+        .find((event) => event.type === "permission.resolved"),
+    ).toMatchObject({ reply: "reject", message: "not this file" })
+  })
+
+  it("remembers an always reply for the session", async () => {
+    const { store, session, context, broker } = setup("confirm")
+    const pending = broker.authorize(writeTool, { path: "a.txt" }, context)
+    const request = store
+      .events(session.id)
+      .find((event) => event.type === "permission.requested")
+    if (request?.type !== "permission.requested") throw new Error("request missing")
+
+    broker.resolveReply(request.requestId, "always")
+    await expect(pending).resolves.toMatchObject({ approved: true })
+
+    await expect(
+      broker.authorize(writeTool, { path: "b.txt" }, context),
+    ).resolves.toMatchObject({ approved: true, reason: "allow" })
+  })
+
+  it("asks before an env file even for a read tool", async () => {
+    const store = new MemorySessionStore()
+    const session = store.create()
+    const context: ToolContext = { workspace: process.cwd(), sessionId: session.id }
+    const broker = new PermissionBroker(store, "confirm", undefined, {
+      rules: [{ action: "read", resource: "*.env", effect: "ask" }],
+    })
+    const pending = broker.authorize(readTool, { path: ".env" }, context)
+    const request = store
+      .events(session.id)
+      .find((event) => event.type === "permission.requested")
+    if (request?.type !== "permission.requested") throw new Error("request missing")
+    broker.resolve(request.requestId, false)
+    await expect(pending).resolves.toMatchObject({ approved: false })
   })
 })

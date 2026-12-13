@@ -44,9 +44,32 @@ export function summarize(session: SessionRecord): SessionSummary {
   }
 }
 
+/** Last agent and model selected in the session, in event order. */
+export function selectionOf(events: SessionEvent[]): {
+  agent?: string
+  model?: string
+} {
+  let agent: string | undefined
+  let model: string | undefined
+  for (const event of events) {
+    if (event.type === "agent.selected") agent = event.agent
+    else if (event.type === "model.selected") model = event.model
+    else if (event.type === "run.started") {
+      if (event.agent !== undefined) agent = event.agent
+      if (event.model !== undefined) model = event.model
+    }
+  }
+  return {
+    ...(agent === undefined ? {} : { agent }),
+    ...(model === undefined ? {} : { model }),
+  }
+}
+
 export function snapshotOf(session: SessionRecord): SessionSnapshot {
+  const selection = selectionOf(session.events)
   return {
     ...summarize(session),
+    ...selection,
     messages: projectMessages(session.events),
   }
 }

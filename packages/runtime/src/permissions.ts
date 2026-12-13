@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto"
 
 import type { SessionStore } from "@opencontinue/core"
 import type {
+  PermissionEffect,
   PermissionMode,
   PermissionPolicy,
+  PermissionRule,
 } from "@opencontinue/protocol"
 import type {
   PermissionDecision,
@@ -33,9 +35,20 @@ export function normalizePermissionMode(value: unknown): PermissionMode | undefi
 
 const EMPTY_POLICY: PermissionPolicy = { allow: [], ask: [], deny: [] }
 
+type PermissionReply = "once" | "always" | "reject"
+
 type Pending = {
   sessionId: string
-  settle: (approved: boolean) => void
+  tool: string
+  action: string
+  settle: (approved: boolean, reply?: PermissionReply, message?: string) => void
+}
+
+export type PermissionBrokerOptions = {
+  /** Project-level rules, evaluated before the mode defaults. */
+  rules?: readonly PermissionRule[]
+  /** Rules that depend on the session's selected agent. */
+  rulesForSession?: (sessionId: string) => readonly PermissionRule[]
 }
 
 const HIGH_RISK_COMMAND: RegExp[] = [
@@ -80,6 +93,95 @@ export function permissionDetail(name: string, input: unknown): string {
   return (detail ?? "").replace(/\s+/g, " ").trim()
 }
 
+/** The canonical rule action for a tool. Write and edit share `edit`. */
+export function permissionActionForTool(name: string): string {
+  return name === "write" || name === "edit" ? "edit" : name
+}
+
+/** Aliases checked against rules, so legacy and OpenCode names both work. */
+export function permissionActionAliases(name: string): string[] {
+  const primary = permissionActionForTool(name)
+  if (primary === "edit") return ["edit", "write"]
+  if (name === "bash") return ["bash", "shell"]
+  if (name === "shell") return ["shell", "bash"]
+  return [primary]
+}
+
+/**
+ * The resources a rule is evaluated against. Unknown tools have no resource;
+ * only action-wide (`*`) rules apply to them.
+ */
+export function permissionResources(name: string, input: unknown): string[] {
+  const value =
+    typeof input === "object" && input !== null
+      ? (input as Record<string, unknown>)
+      : {}
+  const text = (key: string): string | undefined =>
+    typeof value[key] === "string" ? (value[key] as string) : undefined
+  const resource =
+    name === "bash" || name === "shell"
+      ? text("command")
+      : name === "read" || name === "write" || name === "edit"
+        ? text("path")
+        : name === "glob" || name === "grep"
+          ? text("pattern")
+          : name === "webfetch"
+            ? text("url")
+            : undefined
+  return resource ? [resource.replace(/\s+/g, " ").trim()] : []
+}
+
+/** Converts a rule glob (`*`, `?`) into an anchored regular expression. */
+export function matchPermissionPattern(
+  pattern: string,
+  value: string,
+  options: { caseInsensitive?: boolean } = {},
+): boolean {
+  if (pattern === "*") return true
+  let source = ""
+  for (const character of pattern) {
+    if (character === "*") source += ".*"
+    else if (character === "?") source += "."
+    else source += character.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  }
+  try {
+    return new RegExp(`^${source}$`, options.caseInsensitive ? "i" : "").test(value)
+  } catch {
+    return false
+  }
+}
+
+const PATH_ACTIONS = new Set(["read", "edit", "write", "glob", "grep"])
+
+/**
+ * Last-match-wins rule evaluation, as OpenCode's rulesets behave. Deny wins
+ * only because callers place narrow denies after broad allows.
+ */
+export function evaluatePermissionRules(
+  rules: readonly PermissionRule[],
+  actions: readonly string[],
+  resources: readonly string[],
+  options: { caseInsensitive?: boolean } = {},
+): PermissionEffect | undefined {
+  let effect: PermissionEffect | undefined
+  const insensitive = options.caseInsensitive === true
+  for (const rule of rules) {
+    const actionMatches =
+      rule.action === "*" || actions.includes(rule.action)
+    if (!actionMatches) continue
+    const resourceMatches =
+      resources.length === 0
+        ? rule.resource === "*"
+        : resources.some((resource) =>
+            matchPermissionPattern(rule.resource, resource, {
+              caseInsensitive: insensitive,
+            }),
+          )
+    if (resourceMatches) effect = rule.effect
+  }
+  return effect
+}
+
 /**
  * Server-side permission broker.
  *
@@ -91,6 +193,11 @@ export function permissionDetail(name: string, input: unknown): string {
 export class PermissionBroker implements PermissionGate {
   private readonly pending = new Map<string, Pending>()
   private readonly sessionAllow = new Map<string, Set<string>>()
+  private readonly savedRules = new Map<string, PermissionRule[]>()
+  private readonly rules: PermissionRule[]
+  private readonly rulesForSession:
+    | ((sessionId: string) => readonly PermissionRule[])
+    | undefined
   private mode: PermissionMode
   private policy: PermissionPolicy
 
@@ -98,9 +205,12 @@ export class PermissionBroker implements PermissionGate {
     private readonly store: SessionStore,
     mode: PermissionMode,
     policy: PermissionPolicy = EMPTY_POLICY,
+    options: PermissionBrokerOptions = {},
   ) {
     this.mode = mode
     this.policy = { ...policy }
+    this.rules = [...(options.rules ?? [])]
+    this.rulesForSession = options.rulesForSession
   }
 
   setMode(mode: PermissionMode): void {
@@ -125,11 +235,39 @@ export class PermissionBroker implements PermissionGate {
     }
   }
 
+  /** Effective rules for a session, for display and debugging. */
+  getRules(sessionId?: string): PermissionRule[] {
+    return [...this.rulesFor(sessionId ?? "")]
+  }
+
+  private rulesFor(sessionId: string): readonly PermissionRule[] {
+    return [
+      ...this.rules,
+      ...(this.rulesForSession?.(sessionId) ?? []),
+      ...(this.savedRules.get(sessionId) ?? []),
+    ]
+  }
+
   /** Remember a tool for one session only. */
   allowForSession(sessionId: string, tool: string): void {
     const allowed = this.sessionAllow.get(sessionId) ?? new Set<string>()
     allowed.add(tool)
     this.sessionAllow.set(sessionId, allowed)
+    this.allowActionForSession(sessionId, permissionActionForTool(tool))
+  }
+
+  /** Remember one action for one session, as "Allow always" does. */
+  allowActionForSession(sessionId: string, action: string): void {
+    const saved = this.savedRules.get(sessionId) ?? []
+    if (
+      saved.some((rule) => rule.action === action && rule.resource === "*")
+    ) {
+      return
+    }
+    this.savedRules.set(sessionId, [
+      ...saved,
+      { action, resource: "*", effect: "allow" },
+    ])
   }
 
   private allowedFor(sessionId: string, tool: string): boolean {
@@ -155,6 +293,25 @@ export class PermissionBroker implements PermissionGate {
 
     if (this.allowedFor(context.sessionId, tool.name)) {
       return { approved: true, reason: "allow" }
+    }
+
+    const actions = permissionActionAliases(tool.name)
+    const resources = permissionResources(tool.name, input)
+    const pathAction = actions.some((action) => PATH_ACTIONS.has(action))
+    const effect = evaluatePermissionRules(
+      this.rulesFor(context.sessionId),
+      actions,
+      resources,
+      {
+        caseInsensitive: pathAction && process.platform === "win32",
+      },
+    )
+
+    if (effect === "deny") return { approved: false }
+    if (effect === "allow") return { approved: true, reason: "allow" }
+    if (effect === "ask") {
+      const approved = await this.request(tool, input, context)
+      return approved ? { approved: true, reason: "user" } : { approved: false }
     }
 
     const explicitAsk = this.policy.ask.includes(tool.name)
@@ -191,6 +348,8 @@ export class PermissionBroker implements PermissionGate {
     if (context.signal?.aborted) return false
 
     const requestId = randomUUID()
+    const action = permissionActionForTool(tool.name)
+    const resources = permissionResources(tool.name, input)
     this.store.append(context.sessionId, {
       type: "permission.requested",
       requestId,
@@ -199,14 +358,20 @@ export class PermissionBroker implements PermissionGate {
       input,
       detail,
       ...(diff === undefined ? {} : { diff }),
+      action,
+      ...(resources.length ? { resources } : {}),
     })
 
     return await new Promise<boolean>((resolve) => {
       let settled = false
       let timer: ReturnType<typeof setTimeout> | undefined
 
-      const onAbort = () => settle(false)
-      const settle = (approved: boolean) => {
+      const onAbort = () => settle(false, "reject")
+      const settle = (
+        approved: boolean,
+        reply: PermissionReply = approved ? "once" : "reject",
+        message?: string,
+      ) => {
         if (settled) return
         settled = true
         if (timer) clearTimeout(timer)
@@ -216,18 +381,22 @@ export class PermissionBroker implements PermissionGate {
           type: "permission.resolved",
           requestId,
           approved,
+          reply,
+          ...(message === undefined ? {} : { message }),
         })
         resolve(approved)
       }
 
-      timer = setTimeout(() => settle(false), 5 * 60_000)
+      timer = setTimeout(() => settle(false, "reject"), 5 * 60_000)
       this.pending.set(requestId, {
         sessionId: context.sessionId,
+        tool: tool.name,
+        action,
         settle,
       })
 
       if (context.signal?.aborted) {
-        settle(false)
+        settle(false, "reject")
         return
       }
       context.signal?.addEventListener("abort", onAbort, { once: true })
@@ -240,6 +409,24 @@ export class PermissionBroker implements PermissionGate {
     if (sessionId && pending.sessionId !== sessionId) return false
 
     pending.settle(approved)
+    return true
+  }
+
+  /** Resolve a pending request with OpenCode's once / always / reject replies. */
+  resolveReply(
+    requestId: string,
+    reply: PermissionReply,
+    message?: string,
+    sessionId?: string,
+  ): boolean {
+    const pending = this.pending.get(requestId)
+    if (!pending) return false
+    if (sessionId && pending.sessionId !== sessionId) return false
+
+    if (reply === "always") {
+      this.allowActionForSession(pending.sessionId, pending.action)
+    }
+    pending.settle(reply !== "reject", reply, message)
     return true
   }
 }

@@ -1,5 +1,18 @@
 export { DEFAULT_SYSTEM_PROMPT, runAgent, type RunAgentOptions } from "./agent.js"
 export {
+  BUILD_AGENT_ID,
+  PLAN_AGENT_ID,
+  builtinAgents,
+  composeSystemPrompt,
+  defaultAgent,
+  listAgents,
+  mergeAgents,
+  resolveAgent,
+  toAgentSummary,
+  toPermissionRule,
+  type AgentDefinition,
+} from "./agents.js"
+export {
   BackgroundTaskManager,
   type BackgroundTaskManagerOptions,
   type BackgroundTaskView,
@@ -7,11 +20,25 @@ export {
 export { runDirectShell, type RunDirectShellOptions } from "./direct-shell.js"
 export { projectHistory } from "./history.js"
 export {
+  evaluatePermissionRules,
+  matchPermissionPattern,
   normalizePermissionMode,
+  permissionActionAliases,
+  permissionActionForTool,
   permissionDetail,
+  permissionResources,
   PERMISSION_MODES,
   PermissionBroker,
+  type PermissionBrokerOptions,
   type PermissionMode,
   type PermissionPolicy,
 } from "./permissions.js"
-export { loadProjectConfig, type ProjectConfig } from "./project.js"
+export {
+  loadProjectConfig,
+  parseFrontmatter,
+  type AgentConfig,
+  type AgentModeConfig,
+  type PermissionEffect,
+  type PermissionRuleConfig,
+  type ProjectConfig,
+} from "./project.js"

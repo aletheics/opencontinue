@@ -2,31 +2,50 @@ import { serve, type ServerType } from "@hono/node-server"
 import { Hono } from "hono"
 import { streamSSE } from "hono/streaming"
 
-import { createSessionStore, type SessionStore } from "@opencontinue/core"
 import {
+  createSessionStore,
+  selectionOf,
+  type SessionStore,
+} from "@opencontinue/core"
+import {
+  AgentsResponse,
   CreateSessionRequest,
   ForkSessionRequest,
   PermissionDecisionRequest,
   PermissionMode as PermissionModeSchema,
   ReasoningEffort as ReasoningEffortSchema,
   RunShellRequest,
+  SelectAgentRequest,
+  SelectModelRequest,
   SendMessageRequest,
   type ReasoningEffort,
   type SessionEvent,
 } from "@opencontinue/protocol"
 import {
+  loadAuthConfig,
   resolveProviderSettings,
   saveProviderConfig,
 } from "@opencontinue/config"
-import { createProvider, type ChatProvider } from "@opencontinue/providers"
+import {
+  createProvider,
+  type ChatProvider,
+} from "@opencontinue/providers"
 import {
   BackgroundTaskManager,
+  composeSystemPrompt,
   DEFAULT_SYSTEM_PROMPT,
+  defaultAgent,
+  listAgents,
   loadProjectConfig,
+  mergeAgents,
   PermissionBroker,
+  resolveAgent,
   runAgent,
   runDirectShell,
+  toPermissionRule,
+  type AgentDefinition,
   type PermissionMode,
+  type ProjectConfig,
 } from "@opencontinue/runtime"
 import { listWorkspaceFiles, ToolRegistry } from "@opencontinue/tools"
 
@@ -47,6 +66,10 @@ export type StartServerOptions = {
   permissionMode?: PermissionMode
   reasoningEffort?: ReasoningEffort
   workspace?: string
+  /** Default agent id for new sessions. */
+  agent?: string
+  /** Default model reference, `provider/model`. */
+  model?: string
   /** Fixed local bearer token; otherwise generated for this process. */
   token?: string
   /** Exact browser origins allowed in addition to same-host requests. */
@@ -66,7 +89,20 @@ export type RunningServer = {
   workspace: string
   token: string
   backgroundTasks: BackgroundTaskManager
+  agents: AgentDefinition[]
+  agent: string
+  model?: string
   warning?: string
+}
+
+/** Optional agent, model, and provider wiring used by the full server. */
+export type AppExtras = {
+  agents?: readonly AgentDefinition[]
+  defaultAgentId?: string
+  defaultModel?: string
+  project?: ProjectConfig
+  /** Resolves the provider for a `provider/model` reference. */
+  providerFor?: (model?: string) => ChatProvider
 }
 
 export function createApp(
@@ -79,10 +115,15 @@ export function createApp(
   backgroundTasks: BackgroundTaskManager,
   reasoning: { effort: ReasoningEffort },
   security: { token: string; cors?: readonly string[] },
+  extras: AppExtras = {},
 ): Hono {
   const app = new Hono()
   const activeRuns = new Map<string, AbortController>()
   const allowedOrigins = security.cors ?? []
+  const agents = extras.agents ?? []
+  const fallbackAgent = defaultAgent(agents)
+  const defaultAgentId = extras.defaultAgentId ?? fallbackAgent.id
+  const providerFor = extras.providerFor ?? (() => provider)
 
   app.use("*", async (c, next) => {
     const origin = c.req.header("origin")
@@ -116,7 +157,18 @@ export function createApp(
       permissions: permissions.getPolicy(c.req.query("sessionId")),
       reasoningEffort: reasoning.effort,
       reasoningEfforts: provider.reasoningEfforts ?? [],
+      agent: defaultAgentId,
+      ...(extras.defaultModel === undefined
+        ? {}
+        : { model: extras.defaultModel }),
     }),
+  )
+
+  app.get("/v1/agents", (c) =>
+    c.json({
+      agents: listAgents(agents, defaultAgentId),
+      default: defaultAgentId,
+    } satisfies AgentsResponse),
   )
 
   app.post("/v1/reasoning", async (c) => {
@@ -181,8 +233,50 @@ export function createApp(
     const parsed = CreateSessionRequest.safeParse(body)
     if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400)
 
+    if (
+      parsed.data.agent !== undefined &&
+      !agents.some((agent) => agent.id === parsed.data.agent)
+    ) {
+      return c.json({ error: `unknown agent: ${parsed.data.agent}` }, 400)
+    }
+
     const session = store.create(parsed.data.title)
+    if (parsed.data.agent !== undefined) {
+      store.append(session.id, {
+        type: "agent.selected",
+        agent: parsed.data.agent,
+      })
+    }
+    if (parsed.data.model !== undefined) {
+      store.append(session.id, {
+        type: "model.selected",
+        model: parsed.data.model,
+      })
+    }
     return c.json(store.snapshot(session.id), 201)
+  })
+
+  app.post("/v1/sessions/:id/agent", async (c) => {
+    const sessionId = c.req.param("id")
+    if (!store.get(sessionId)) return c.json({ error: "session not found" }, 404)
+    const body = await c.req.json().catch(() => ({}))
+    const parsed = SelectAgentRequest.safeParse(body)
+    if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400)
+    if (!agents.some((agent) => agent.id === parsed.data.agent)) {
+      return c.json({ error: `unknown agent: ${parsed.data.agent}` }, 400)
+    }
+    store.append(sessionId, { type: "agent.selected", agent: parsed.data.agent })
+    return c.json({ agent: parsed.data.agent })
+  })
+
+  app.post("/v1/sessions/:id/model", async (c) => {
+    const sessionId = c.req.param("id")
+    if (!store.get(sessionId)) return c.json({ error: "session not found" }, 404)
+    const body = await c.req.json().catch(() => ({}))
+    const parsed = SelectModelRequest.safeParse(body)
+    if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400)
+    store.append(sessionId, { type: "model.selected", model: parsed.data.model })
+    return c.json({ model: parsed.data.model })
   })
 
   app.post("/v1/sessions/:id/fork", async (c) => {
@@ -218,17 +312,40 @@ export function createApp(
       return c.json({ error: "session is already running" }, 409)
     }
 
+    const events = store.events(sessionId)
+    const selection = selectionOf(events)
+    if (
+      parsed.data.agent !== undefined &&
+      !agents.some((agent) => agent.id === parsed.data.agent)
+    ) {
+      return c.json({ error: `unknown agent: ${parsed.data.agent}` }, 400)
+    }
+    const agentId = parsed.data.agent ?? selection.agent ?? defaultAgentId
+    if (parsed.data.agent !== undefined && parsed.data.agent !== selection.agent) {
+      store.append(sessionId, { type: "agent.selected", agent: parsed.data.agent })
+    }
+    const model = parsed.data.model ?? selection.model ?? extras.defaultModel
+    if (parsed.data.model !== undefined && parsed.data.model !== selection.model) {
+      store.append(sessionId, { type: "model.selected", model: parsed.data.model })
+    }
+
+    const agent = resolveAgent(agents, agentId, defaultAgentId)
+    const selectedProvider = providerFor(model)
+    const runSystemPrompt = composeSystemPrompt(systemPrompt, agent, "")
+
     store.append(sessionId, { type: "message.user", text: parsed.data.text })
     const controller = new AbortController()
     activeRuns.set(sessionId, controller)
     void runAgent({
       store,
       sessionId,
-      provider,
-      systemPrompt,
+      provider: selectedProvider,
+      systemPrompt: runSystemPrompt,
       tools,
       permissions,
       workspace,
+      agent,
+      ...(model === undefined ? {} : { model }),
       reasoningEffort: reasoning.effort,
       signal: controller.signal,
       backgroundTasks,
@@ -321,9 +438,21 @@ export function createApp(
     const parsed = PermissionDecisionRequest.safeParse(body)
     if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400)
 
-    const resolved = permissions.resolve(
+    const decision =
+      parsed.data.decision ??
+      (parsed.data.approved === undefined
+        ? undefined
+        : parsed.data.approved
+          ? "once"
+          : "reject")
+    if (decision === undefined) {
+      return c.json({ error: "decision is required" }, 400)
+    }
+
+    const resolved = permissions.resolveReply(
       c.req.param("requestId"),
-      parsed.data.approved,
+      decision,
+      parsed.data.message,
       c.req.param("id"),
     )
     if (!resolved) return c.json({ error: "permission request not found" }, 404)
@@ -400,23 +529,55 @@ export function createApp(
 export function startServer(options: StartServerOptions = {}): RunningServer {
   const workspace = options.workspace ?? process.cwd()
   const store = options.store ?? createSessionStore({ workspace })
+  const settings = resolveProviderSettings()
   const selection = options.provider
     ? { provider: options.provider, warning: undefined }
-    : createProvider(resolveProviderSettings())
+    : createProvider(settings)
   const project = loadProjectConfig(workspace)
+  const agents = mergeAgents(project.agents)
+  const defaultAgentInfo = defaultAgent(
+    agents,
+    options.agent ?? project.agent,
+  )
+  const defaultModel =
+    options.model ??
+    project.model ??
+    (settings.provider === undefined
+      ? undefined
+      : modelRefOf(settings.provider, selection.provider.model))
   const baseSystemPrompt =
     options.systemPrompt ?? process.env.OPENCONTINUE_SYSTEM_PROMPT ?? DEFAULT_SYSTEM_PROMPT
   const systemPrompt = project.instructions
     ? `${baseSystemPrompt}\n\n${project.instructions}`
     : baseSystemPrompt
   const tools = options.tools ?? new ToolRegistry()
-  const settings = resolveProviderSettings()
   const permissionMode =
     options.permissionMode ??
     settings.permissionMode ??
     project.permissionMode ??
     "confirm"
-  const permissions = new PermissionBroker(store, permissionMode, project)
+  const permissions = new PermissionBroker(
+    store,
+    permissionMode,
+    {
+      allow: project.allow,
+      ask: project.ask,
+      deny: project.deny,
+    },
+    {
+      rules: project.rules.map(toPermissionRule),
+      rulesForSession: (sessionId) => {
+        const selected = selectionOf(store.events(sessionId)).agent
+        return resolveAgent(agents, selected, defaultAgentInfo.id).permissions.map(
+          toPermissionRule,
+        )
+      },
+    },
+  )
+  const providerFor = createProviderResolver(
+    { settings, defaultSelection: selection.provider, injected: options.provider },
+    defaultModel,
+  )
   const backgroundTasks =
     options.backgroundTasks ?? new BackgroundTaskManager(store)
   const reasoning = {
@@ -433,6 +594,13 @@ export function startServer(options: StartServerOptions = {}): RunningServer {
     backgroundTasks,
     reasoning,
     { token, cors: options.cors },
+    {
+      agents,
+      defaultAgentId: defaultAgentInfo.id,
+      ...(defaultModel === undefined ? {} : { defaultModel }),
+      project,
+      providerFor,
+    },
   )
   const port = options.port ?? Number(process.env.OPENCONTINUE_PORT ?? 8787)
   const server = serve({
@@ -455,7 +623,73 @@ export function startServer(options: StartServerOptions = {}): RunningServer {
     workspace,
     token,
     backgroundTasks,
+    agents,
+    agent: defaultAgentInfo.id,
+    ...(defaultModel === undefined ? {} : { model: defaultModel }),
     warning: selection.warning,
+  }
+}
+
+const PROVIDER_ALIASES: Record<string, string> = {
+  anthropic: "claude",
+}
+
+/** `provider/model#variant` → provider id and model id. Slashes stay in the model. */
+export function parseModelRef(
+  ref: string,
+): { provider: string; model: string } | undefined {
+  const slash = ref.indexOf("/")
+  if (slash <= 0) return undefined
+  const provider = ref.slice(0, slash)
+  const model = ref.slice(slash + 1).split("#")[0]!.trim()
+  if (!provider.trim() || !model) return undefined
+  return { provider: provider.trim(), model }
+}
+
+function modelRefOf(provider: string | undefined, model: string): string | undefined {
+  if (!provider || !model || provider === "echo") return undefined
+  return `${PROVIDER_ALIASES[provider] ?? provider}/${model}`
+}
+
+/**
+ * Resolves the provider for a model reference. References that name the
+ * configured provider reuse its base URL and key; others use the preset and a
+ * stored key for that provider.
+ */
+function createProviderResolver(
+  input: {
+    settings: ReturnType<typeof resolveProviderSettings>
+    defaultSelection: ChatProvider
+    injected: ChatProvider | undefined
+  },
+  defaultModel: string | undefined,
+): (ref?: string) => ChatProvider {
+  const cache = new Map<string, ChatProvider>()
+  if (defaultModel) cache.set(defaultModel, input.defaultSelection)
+
+  return (ref?: string) => {
+    if (input.injected) return input.injected
+    if (!ref) return input.defaultSelection
+    const cached = cache.get(ref)
+    if (cached) return cached
+
+    const parsed = parseModelRef(ref)
+    if (!parsed) return input.defaultSelection
+    const providerId = PROVIDER_ALIASES[parsed.provider] ?? parsed.provider
+    if (providerId === (input.settings.provider ?? "")) {
+      const selection = createProvider({ ...input.settings, model: parsed.model })
+      cache.set(ref, selection.provider)
+      return selection.provider
+    }
+
+    const auth = loadAuthConfig()
+    const selection = createProvider({
+      provider: providerId,
+      model: parsed.model,
+      apiKey: auth.keys?.[providerId] ?? auth.apiKey,
+    })
+    cache.set(ref, selection.provider)
+    return selection.provider
   }
 }
 

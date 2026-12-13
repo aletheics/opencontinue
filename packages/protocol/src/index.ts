@@ -26,6 +26,47 @@ export type PermissionPolicy = z.infer<typeof PermissionPolicy>
 export const AuthorizationReason = z.enum(["auto", "allow", "read", "user"])
 export type AuthorizationReason = z.infer<typeof AuthorizationReason>
 
+/** A named agent persona: model, prompt, step budget, and permissions. */
+export const AgentId = z.string().min(1)
+export type AgentId = z.infer<typeof AgentId>
+
+export const AgentMode = z.enum(["primary", "subagent", "all"])
+export type AgentMode = z.infer<typeof AgentMode>
+
+/** `provider/model#variant`, as OpenCode writes model references. */
+export const ModelRef = z.string().min(1)
+export type ModelRef = z.infer<typeof ModelRef>
+
+/**
+ * One permission rule. Rules are evaluated last-match-wins: a later rule that
+ * matches the action and resource overrides an earlier one.
+ */
+export const PermissionEffect = z.enum(["allow", "ask", "deny"])
+export type PermissionEffect = z.infer<typeof PermissionEffect>
+
+export const PermissionRule = z.object({
+  action: z.string().min(1),
+  resource: z.string().min(1),
+  effect: PermissionEffect,
+})
+export type PermissionRule = z.infer<typeof PermissionRule>
+
+export const PermissionRuleset = z.array(PermissionRule)
+export type PermissionRuleset = z.infer<typeof PermissionRuleset>
+
+export const AgentSummary = z.object({
+  id: AgentId,
+  name: z.string(),
+  description: z.string().optional(),
+  model: ModelRef.optional(),
+  mode: AgentMode,
+  hidden: z.boolean(),
+  steps: z.number().int().positive().optional(),
+  color: z.string().optional(),
+  permissions: PermissionRuleset,
+})
+export type AgentSummary = z.infer<typeof AgentSummary>
+
 const eventBase = {
   sessionId: SessionId,
   seq: EventSeq,
@@ -45,8 +86,22 @@ export const SessionEvent = z.discriminatedUnion("type", [
   }),
   z.object({
     ...eventBase,
+    type: z.literal("agent.selected"),
+    agent: AgentId,
+  }),
+  z.object({
+    ...eventBase,
+    type: z.literal("model.selected"),
+    model: ModelRef,
+  }),
+  z.object({
+    ...eventBase,
     type: z.literal("run.started"),
     runId: z.string(),
+    /** Agent that produced this run, when the session has one. */
+    agent: AgentId.optional(),
+    /** Model reference that served this run, when known. */
+    model: ModelRef.optional(),
   }),
   z.object({
     ...eventBase,
@@ -140,25 +195,54 @@ export const SessionEvent = z.discriminatedUnion("type", [
     input: z.unknown(),
     detail: z.string().optional(),
     diff: z.string().optional(),
+    /** Rule action being authorized, for example `edit` or `shell`. */
+    action: z.string().optional(),
+    /** Resources checked against the rule set, for example paths or commands. */
+    resources: z.array(z.string()).optional(),
   }),
   z.object({
     ...eventBase,
     type: z.literal("permission.resolved"),
     requestId: z.string(),
     approved: z.boolean(),
+    reply: z.enum(["once", "always", "reject"]).optional(),
+    /** Feedback the user attached to a rejection. */
+    message: z.string().optional(),
   }),
 ])
 export type SessionEvent = z.infer<typeof SessionEvent>
 
 export const CreateSessionRequest = z.object({
   title: z.string().min(1).optional(),
+  agent: AgentId.optional(),
+  model: ModelRef.optional(),
 })
 export type CreateSessionRequest = z.infer<typeof CreateSessionRequest>
 
 export const SendMessageRequest = z.object({
   text: z.string().min(1),
+  /** Override the session's agent for this turn and later turns. */
+  agent: AgentId.optional(),
+  /** Override the session's model for this turn and later turns. */
+  model: ModelRef.optional(),
 })
 export type SendMessageRequest = z.infer<typeof SendMessageRequest>
+
+export const SelectAgentRequest = z.object({
+  agent: AgentId,
+})
+export type SelectAgentRequest = z.infer<typeof SelectAgentRequest>
+
+export const SelectModelRequest = z.object({
+  model: ModelRef,
+})
+export type SelectModelRequest = z.infer<typeof SelectModelRequest>
+
+export const AgentsResponse = z.object({
+  agents: z.array(AgentSummary),
+  default: AgentId,
+})
+export type AgentsResponse = z.infer<typeof AgentsResponse>
 
 export const RunShellRequest = z.object({
   command: z.string().min(1),
@@ -213,7 +297,11 @@ export const ForkSessionRequest = z.object({
 export type ForkSessionRequest = z.infer<typeof ForkSessionRequest>
 
 export const PermissionDecisionRequest = z.object({
-  approved: z.boolean(),
+  /** Legacy boolean reply. Prefer `decision`. */
+  approved: z.boolean().optional(),
+  decision: z.enum(["once", "always", "reject"]).optional(),
+  /** Feedback shown to the model when a request is rejected. */
+  message: z.string().optional(),
 })
 export type PermissionDecisionRequest = z.infer<typeof PermissionDecisionRequest>
 
@@ -238,6 +326,10 @@ export const SessionSnapshot = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   lastSeq: EventSeq,
+  /** Last selected agent, when the session has one. */
+  agent: AgentId.optional(),
+  /** Last selected model reference, when the session has one. */
+  model: ModelRef.optional(),
   messages: z.array(SessionMessage),
 })
 export type SessionSnapshot = z.infer<typeof SessionSnapshot>
