@@ -23,6 +23,7 @@ import {
   UpdateSessionRequest,
   type ReasoningEffort,
   type SessionEvent,
+  type ModelsResponse,
   type SkillsResponse,
 } from "@opencontinue/protocol"
 import {
@@ -180,6 +181,14 @@ export function createApp(
       default: defaultAgentId,
     } satisfies AgentsResponse),
   )
+
+  app.get("/v1/models", async (c) => {
+    const listed = provider.listModels
+      ? await provider.listModels().catch(() => [])
+      : []
+    const models = [...new Set([provider.model, ...listed])]
+    return c.json({ models } satisfies ModelsResponse)
+  })
 
   app.get("/v1/skills", (c) =>
     c.json({

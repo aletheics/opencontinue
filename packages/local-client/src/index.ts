@@ -9,6 +9,7 @@ import { selectionOf, type SessionStore } from "@opencontinue/core"
 import type {
   AgentsResponse,
   BackgroundTaskSnapshot,
+  ModelsResponse,
   SessionEvent,
   SessionExport,
   SessionSnapshot,
@@ -123,6 +124,13 @@ export class LocalSessionClient implements OpenContinueClient {
       agents: listAgents(this.agents, this.defaultAgentId),
       default: this.defaultAgentId,
     }
+  }
+
+  async listModels(): Promise<ModelsResponse> {
+    const listed = this.provider.listModels
+      ? await this.provider.listModels().catch(() => [])
+      : []
+    return { models: [...new Set([this.provider.model, ...listed])] }
   }
 
   async listSkills(): Promise<SkillsResponse> {

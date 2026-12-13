@@ -1191,9 +1191,55 @@ export function App({ options }: { options: TuiOptions }) {
       case "/clear":
         clearSession()
         return true
-      case "/model":
+      case "/model": {
+        const requestedModel = text.split(/\s+/).slice(1).join(" ").trim()
         if (options.url) {
+          const client = clientRef.current
+          const sessionId = sessionRef.current
+          if (requestedModel) {
+            if (!client?.setModel || !sessionId) {
+              appendSystem("Start a session before changing the model.")
+              return true
+            }
+            void client
+              .setModel(sessionId, requestedModel)
+              .then(() => {
+                setModel(requestedModel)
+                appendSystem(`Model: ${requestedModel}`)
+              })
+              .catch((error) =>
+                appendSystem(
+                  `Could not change model: ${error instanceof Error ? error.message : String(error)}`,
+                ),
+              )
+            return true
+          }
+          if (client?.listModels) {
+            void client
+              .listModels()
+              .then((result) =>
+                appendSystem(
+                  [
+                    `Current model: ${model}`,
+                    ...result.models.map((name) =>
+                      name === model ? `› ${name}` : `  ${name}`,
+                    ),
+                    "Usage: /model provider/model",
+                  ].join("\n"),
+                ),
+              )
+              .catch((error) =>
+                appendSystem(
+                  `Could not list models: ${error instanceof Error ? error.message : String(error)}`,
+                ),
+              )
+            return true
+          }
           appendSystem("Model and provider are managed by the remote server.")
+          return true
+        }
+        if (requestedModel) {
+          appendSystem("Local sessions change models with /provider.")
           return true
         }
         setModelQuery("")
@@ -1206,6 +1252,7 @@ export function App({ options }: { options: TuiOptions }) {
           setScreen("models")
         }
         return true
+      }
       case "/provider":
         if (options.url) {
           appendSystem("Model and provider are managed by the remote server.")

@@ -9,6 +9,7 @@ import {
   type ReasoningEffort,
   type SessionEvent,
   type SessionExport,
+  type ModelsResponse,
   type SessionSnapshot,
   type SessionSummary,
   type SkillsResponse,
@@ -116,6 +117,8 @@ export interface OpenContinueClient {
   listAgents?(): Promise<AgentsResponse>
   /** List discovered skills, when the transport exposes them. */
   listSkills?(): Promise<SkillsResponse>
+  /** List models the transport's provider reports. */
+  listModels?(): Promise<ModelsResponse>
   /** Select an agent for a session. */
   setAgent?(sessionId: string, agent: string): Promise<void>
   /** Select a model reference for a session. */
@@ -237,6 +240,10 @@ export class HttpSessionClient implements OpenContinueClient {
 
   async listSkills(): Promise<SkillsResponse> {
     return this.request("/v1/skills")
+  }
+
+  async listModels(): Promise<ModelsResponse> {
+    return this.request("/v1/models")
   }
 
   async setAgent(sessionId: string, agent: string): Promise<void> {

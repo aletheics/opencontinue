@@ -279,6 +279,11 @@ export const SkillsResponse = z.object({
 })
 export type SkillsResponse = z.infer<typeof SkillsResponse>
 
+export const ModelsResponse = z.object({
+  models: z.array(z.string()),
+})
+export type ModelsResponse = z.infer<typeof ModelsResponse>
+
 export const RunShellRequest = z.object({
   command: z.string().min(1),
 })

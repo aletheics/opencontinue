@@ -270,6 +270,17 @@ describe("agent API", () => {
     }
   })
 
+  it("lists provider models", async () => {
+    const { app, tasks } = setup()
+    try {
+      const response = await app.request("/v1/models", { headers })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ models: ["echo"] })
+    } finally {
+      tasks.close()
+    }
+  })
+
   it("lists discovered skills", async () => {
     const store = new MemorySessionStore()
     const tasks = new BackgroundTaskManager(store)

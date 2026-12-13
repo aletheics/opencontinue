@@ -2018,6 +2018,24 @@ describe("TUI", () => {
       await vi.waitFor(() => expect(output(frames)).toContain("Echo: hello"), {
         timeout: 5000,
       })
+
+      stdin.write("/model")
+      await vi.waitFor(() => expect(lastFrame()).toContain("› /model"))
+      stdin.write("\r")
+      await vi.waitFor(
+        () => expect(output(frames)).toContain("Usage: /model provider/model"),
+        { timeout: 5000 },
+      )
+
+      stdin.write("/model echo/echo")
+      await vi.waitFor(() =>
+        expect(lastFrame()).toContain("› /model echo/echo"),
+      )
+      stdin.write("\r")
+      await vi.waitFor(
+        () => expect(output(frames)).toContain("Model: echo/echo"),
+        { timeout: 5000 },
+      )
     } finally {
       unmount()
       await closeServer(running.server)

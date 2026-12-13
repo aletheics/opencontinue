@@ -51,8 +51,9 @@ Legend: **done**, **partial**, **planned**, **out**.
   steps, permissions, hidden and mode (`primary`/`subagent`/`all`).
 - **done** agent and model selection stored as `agent.selected` and
   `model.selected` events; `/v1/agents`, `/agent`, and `/agents` in the TUI.
-- **planned** model catalog with provider, model id, context limit, cost,
-  reasoning variants; `provider/model#variant` switching for a live session.
+- **done** `provider/model` switching for a live server session (`/model
+  provider/model`), model listing (`/v1/models`, `/model`).
+- **planned** model catalog with context limit, cost, and reasoning variants.
 
 ### 3.2 Tools
 
@@ -146,8 +147,9 @@ Legend: **done**, **partial**, **planned**, **out**.
 - **done** `PATCH /v1/sessions/:id` (title, archived), `DELETE
   /v1/sessions/:id`, and `?archived=1` listing.
 - **done** `POST /v1/sessions/:id/compact`,
-  `GET /v1/sessions/:id/export`, `POST /v1/sessions/import`.
-- **planned** models, revert, stats, config reload.
+  `GET /v1/sessions/:id/export`, `POST /v1/sessions/import`, `GET
+  /v1/models`.
+- **planned** revert, stats, config reload.
 
 ## 4. Delivery order
 
