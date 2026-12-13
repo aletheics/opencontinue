@@ -96,6 +96,45 @@ async function serve(
   return `http://127.0.0.1:${address.port}/mcp`
 }
 
+async function serveLegacySse(): Promise<string> {
+  let stream: import("node:http").ServerResponse | undefined
+  const server = createServer((request, response) => {
+    if (request.method === "GET" && request.url === "/sse") {
+      response.writeHead(200, {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache",
+      })
+      stream = response
+      response.write("event: endpoint\ndata: /messages?sessionId=abc\n\n")
+      return
+    }
+    if (request.method === "POST" && request.url?.startsWith("/messages")) {
+      let raw = ""
+      request.on("data", (chunk) => {
+        raw += chunk
+      })
+      request.on("end", () => {
+        const message = JSON.parse(raw || "{}") as Record<string, unknown>
+        response.statusCode = 202
+        response.end()
+        if (message.id !== undefined) {
+          stream?.write(
+            `event: message\ndata: ${JSON.stringify(mcpReply(message))}\n\n`,
+          )
+        }
+      })
+      return
+    }
+    response.statusCode = 404
+    response.end()
+  })
+  servers.push(server)
+  server.listen(0, "127.0.0.1")
+  await once(server, "listening")
+  const address = server.address() as AddressInfo
+  return `http://127.0.0.1:${address.port}/sse`
+}
+
 function remote(name: string, url: string): McpManager {
   const created = createMcpManager([{ name, transport: "http", url }])
   managers.push(created)
@@ -198,6 +237,24 @@ describe("MCP", () => {
       { workspace: process.cwd(), sessionId: "test" },
     )
     expect(output).toBe("found docs")
+  })
+
+  it("connects through the legacy SSE transport", async () => {
+    const url = await serveLegacySse()
+    const mcp = createMcpManager([
+      { name: "legacy", transport: "sse", url },
+    ])
+    managers.push(mcp)
+    await mcp.start()
+
+    const tools = mcp.list()
+    expect(tools.map((tool) => tool.name)).toEqual(["mcp__legacy__lookup"])
+    expect(
+      await tools[0]!.execute(
+        { query: "legacy" },
+        { workspace: process.cwd(), sessionId: "test" },
+      ),
+    ).toBe("found legacy")
   })
 
   it("reports an unreachable HTTP server", async () => {

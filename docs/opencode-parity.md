@@ -34,7 +34,7 @@ Reference checkout: the local, read-only OpenCode tree under `opencode-dev/`
 | Permissions | Rule sets (`action/resource/effect`), per-agent, saved allows | mode + tool allow/ask/deny | Rule sets with wildcard resources |
 | Config | `opencode.jsonc`, global/project/managed, agents, providers, MCP, plugins | `~/.opencontinue/config.json` + `.opencontinue/opencontinue.json` | OpenCode-style keys, backward compatible |
 | Sessions | fork, revert, compaction, export/import, search, stats | fork, export/import | Add rename/delete/archive/revert/compact/stats |
-| MCP | stdio/SSE/HTTP + OAuth | stdio + Streamable HTTP tools/resources/prompts, namespace, permissions | Add legacy SSE/OAuth |
+| MCP | stdio/SSE/HTTP + OAuth | stdio + Streamable HTTP + legacy SSE tools/resources/prompts, namespace, permissions | Add OAuth |
 | Plugins | local/package plugins with hooks | none | Deferred |
 | LSP | config + events only (no runtime) | none | Deferred |
 | TUI | SolidJS + OpenTUI, routes/dialogs/keybinds/themes | Ink, custom editorial renderer | Add agent/model pickers, dialogs, keybinds |
@@ -115,7 +115,7 @@ Legend: **done**, **partial**, **planned**, **out**.
 
 - **done** OpenCode-style keys: `model`, `agent`, `agents`, `permissions`
   rule arrays (or action shorthand), `instructions` globs, `mcp.servers`
-  (local stdio and remote Streamable HTTP), and `commands`
+  (local stdio, remote Streamable HTTP, and legacy SSE), and `commands`
   (template/description/agent/model); agent Markdown frontmatter; legacy
   `permissions: {mode, allow, ask, deny}` still loads. Commands also load
   from project Markdown directories and are exposed over `GET /v1/commands`.
@@ -207,9 +207,9 @@ Each item is one commit-sized slice with tests.
 
 ### P4 — extensibility
 
-12. **MCP client** (done: local stdio and remote Streamable HTTP tools,
-    resources, and prompts; `mcp__server__tool` namespace; `mcp` permission
-    action; legacy SSE and OAuth later).
+12. **MCP client** (done: local stdio, remote Streamable HTTP, and legacy
+    SSE; tools, resources, and prompts; `mcp__server__tool` namespace; `mcp`
+    permission action; OAuth later).
 13. **Skills** discovery and activation (done: workspace and global files;
     config/URL sources later).
 14. **Subagent** tool with child sessions (done blocking; streaming a

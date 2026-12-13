@@ -52,9 +52,14 @@ export {
 } from "./stats.js"
 export {
   createMcpManager,
+  HttpMcpClient,
   McpClient,
   McpManager,
+  SseMcpClient,
   type McpClientOptions,
+  type McpConnection,
+  type McpPromptInfo,
+  type McpResourceInfo,
   type McpToolInfo,
 } from "./mcp.js"
 export { QuestionBroker } from "./questions.js"

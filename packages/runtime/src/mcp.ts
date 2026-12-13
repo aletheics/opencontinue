@@ -681,6 +681,327 @@ export class HttpMcpClient implements McpConnection {
   }
 }
 
+/**
+ * Legacy MCP SSE transport: a long-lived GET stream carries an `endpoint`
+ * event and every JSON-RPC reply; requests are POSTed to that endpoint.
+ */
+export class SseMcpClient implements McpConnection {
+  private endpoint: string | undefined
+  private readonly pending = new Map<
+    number,
+    {
+      resolve: (value: unknown) => void
+      reject: (error: Error) => void
+      timer: ReturnType<typeof setTimeout>
+      cleanup?: () => void
+    }
+  >()
+  private streamController: AbortController | undefined
+  private resolveEndpoint: (() => void) | undefined
+  private rejectEndpoint: ((error: Error) => void) | undefined
+  private tools: McpToolInfo[] = []
+  private resourcesFlag = false
+  private promptsFlag = false
+  private started: Promise<void> | undefined
+  private nextId = 1
+  private readonly timeoutMs: number
+  private readonly url: string
+
+  constructor(
+    private readonly config: McpServerConfig,
+    options: McpClientOptions = {},
+  ) {
+    this.timeoutMs = options.timeoutMs ?? config.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.url = config.url ?? ""
+  }
+
+  start(): Promise<void> {
+    this.started ??= this.initialize()
+    return this.started
+  }
+
+  private async initialize(): Promise<void> {
+    if (!this.url) {
+      throw new Error(`MCP server ${this.config.name} has no URL`)
+    }
+    await this.openStream()
+    const initialized = (await this.request("initialize", {
+      protocolVersion: PROTOCOL_VERSION,
+      capabilities: {},
+      clientInfo: { name: "opencontinue", version: "0.0.1" },
+    })) as { capabilities?: { resources?: unknown; prompts?: unknown } }
+    this.resourcesFlag = Boolean(initialized?.capabilities?.resources)
+    this.promptsFlag = Boolean(initialized?.capabilities?.prompts)
+    this.notify("notifications/initialized", {})
+    const listed = (await this.request("tools/list", {})) as {
+      tools?: McpToolInfo[]
+    }
+    this.tools = Array.isArray(listed.tools) ? listed.tools : []
+  }
+
+  listTools(): McpToolInfo[] {
+    return this.tools
+  }
+
+  hasResources(): boolean {
+    return this.resourcesFlag
+  }
+
+  hasPrompts(): boolean {
+    return this.promptsFlag
+  }
+
+  async listResources(signal?: AbortSignal): Promise<McpResourceInfo[]> {
+    await this.start()
+    const result = (await this.request("resources/list", {}, signal)) as {
+      resources?: McpResourceInfo[]
+    }
+    return Array.isArray(result.resources) ? result.resources : []
+  }
+
+  async readResource(uri: string, signal?: AbortSignal): Promise<string> {
+    await this.start()
+    const result = (await this.request(
+      "resources/read",
+      { uri },
+      signal,
+    )) as { contents?: Array<Record<string, unknown>> }
+    return formatResourceContents(result)
+  }
+
+  async listPrompts(signal?: AbortSignal): Promise<McpPromptInfo[]> {
+    await this.start()
+    const result = (await this.request("prompts/list", {}, signal)) as {
+      prompts?: McpPromptInfo[]
+    }
+    return Array.isArray(result.prompts) ? result.prompts : []
+  }
+
+  async getPrompt(
+    name: string,
+    args: Record<string, string>,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    await this.start()
+    const result = (await this.request(
+      "prompts/get",
+      { name, arguments: args },
+      signal,
+    )) as { description?: string; messages?: Array<Record<string, unknown>> }
+    return formatPrompt(result)
+  }
+
+  async callTool(
+    name: string,
+    args: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    await this.start()
+    const result = (await this.request(
+      "tools/call",
+      { name, arguments: args },
+      signal,
+    )) as ToolResult
+    return formatToolResult(result)
+  }
+
+  close(): void {
+    this.streamController?.abort()
+    this.streamController = undefined
+    this.endpoint = undefined
+    this.tools = []
+    this.failAll(new Error(`MCP server ${this.config.name} closed`))
+  }
+
+  private openStream(): Promise<void> {
+    if (this.endpoint) return Promise.resolve()
+    const controller = new AbortController()
+    this.streamController = controller
+
+    return new Promise<void>((resolve, reject) => {
+      this.resolveEndpoint = resolve
+      this.rejectEndpoint = reject
+      void (async () => {
+        try {
+          const response = await fetch(this.url, {
+            headers: {
+              accept: "text/event-stream",
+              ...(this.config.headers ?? {}),
+            },
+            signal: controller.signal,
+          })
+          if (!response.ok || !response.body) {
+            throw new Error(`MCP SSE HTTP ${response.status}`)
+          }
+          const reader = response.body.getReader()
+          const decoder = new TextDecoder()
+          let buffer = ""
+          for (;;) {
+            const { value, done } = await reader.read()
+            if (done) break
+            buffer += decoder.decode(value, { stream: true })
+            let boundary = buffer.indexOf("\n\n")
+            while (boundary >= 0) {
+              const block = buffer.slice(0, boundary)
+              buffer = buffer.slice(boundary + 2)
+              boundary = buffer.indexOf("\n\n")
+              this.handleSseBlock(block)
+            }
+          }
+        } catch (error) {
+          const failure =
+            error instanceof Error ? error : new Error(String(error))
+          this.rejectEndpoint?.(failure)
+          this.rejectEndpoint = undefined
+          this.failAll(failure)
+        }
+      })()
+    })
+  }
+
+  private handleSseBlock(block: string): void {
+    let event = "message"
+    const data: string[] = []
+    for (const line of block.split(/\r?\n/)) {
+      if (line.startsWith("event:")) event = line.slice(6).trim()
+      else if (line.startsWith("data:")) data.push(line.slice(5).trimStart())
+    }
+    if (data.length === 0) return
+
+    if (event === "endpoint") {
+      try {
+        this.endpoint = new URL(data.join("\n"), this.url).toString()
+      } catch {
+        return
+      }
+      this.resolveEndpoint?.()
+      this.resolveEndpoint = undefined
+      this.rejectEndpoint = undefined
+      return
+    }
+
+    let parsed: RpcMessage | RpcMessage[]
+    try {
+      parsed = JSON.parse(data.join("\n")) as RpcMessage | RpcMessage[]
+    } catch {
+      return
+    }
+    for (const message of Array.isArray(parsed) ? parsed : [parsed]) {
+      if (message.id !== undefined && !message.method) {
+        const entry = this.pending.get(Number(message.id))
+        if (!entry) continue
+        this.pending.delete(Number(message.id))
+        clearTimeout(entry.timer)
+        entry.cleanup?.()
+        if (message.error) {
+          entry.reject(
+            new Error(
+              `MCP error ${message.error.code ?? "?"}: ${
+                message.error.message ?? "unknown"
+              }`,
+            ),
+          )
+        } else {
+          entry.resolve(message.result)
+        }
+      } else if (message.id !== undefined && message.method && this.endpoint) {
+        void this.post(
+          {
+            jsonrpc: "2.0",
+            id: message.id,
+            error: { code: -32601, message: "Method not found" },
+          },
+          undefined,
+        ).catch(() => {})
+      }
+    }
+  }
+
+  private notify(method: string, params: unknown): void {
+    void this.post({ jsonrpc: "2.0", method, params }, undefined).catch(() => {})
+  }
+
+  private request(
+    method: string,
+    params: unknown,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    if (!this.endpoint) {
+      return Promise.reject(new Error("MCP SSE endpoint is not ready"))
+    }
+    if (signal?.aborted) return Promise.reject(new Error("Aborted"))
+
+    const id = this.nextId++
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id)
+        reject(new Error(`MCP request ${method} timed out`))
+      }, this.timeoutMs)
+      timer.unref?.()
+
+      const onAbort = () => {
+        const entry = this.pending.get(id)
+        if (!entry) return
+        this.pending.delete(id)
+        clearTimeout(entry.timer)
+        entry.cleanup?.()
+        reject(new Error("Aborted"))
+      }
+      const cleanup = signal
+        ? () => signal.removeEventListener("abort", onAbort)
+        : undefined
+      signal?.addEventListener("abort", onAbort, { once: true })
+
+      this.pending.set(id, { resolve, reject, timer, cleanup })
+      void this.post({ jsonrpc: "2.0", id, method, params }, signal).catch(
+        (error) => {
+          const entry = this.pending.get(id)
+          if (!entry) return
+          this.pending.delete(id)
+          clearTimeout(entry.timer)
+          entry.cleanup?.()
+          reject(error instanceof Error ? error : new Error(String(error)))
+        },
+      )
+    })
+  }
+
+  private async post(
+    message: RpcMessage,
+    signal: AbortSignal | undefined,
+  ): Promise<void> {
+    const endpoint = this.endpoint
+    if (!endpoint) throw new Error("MCP SSE endpoint is not ready")
+    const timeout = AbortSignal.timeout(this.timeoutMs)
+    const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(this.config.headers ?? {}),
+      },
+      body: JSON.stringify(message),
+      signal: combined,
+    })
+    if (!response.ok && response.status !== 202) {
+      throw new Error(`MCP SSE POST ${response.status}`)
+    }
+    // Legacy SSE servers answer on the stream, not in this body.
+    await response.body?.cancel().catch(() => {})
+  }
+
+  private failAll(error: Error): void {
+    this.rejectEndpoint?.(error)
+    this.rejectEndpoint = undefined
+    for (const [id, entry] of this.pending) {
+      this.pending.delete(id)
+      clearTimeout(entry.timer)
+      entry.cleanup?.()
+      entry.reject(error)
+    }
+  }
+}
+
 function sanitize(value: string): string {
   return value.replace(/[^A-Za-z0-9_-]+/g, "_")
 }
@@ -811,9 +1132,11 @@ export class McpManager {
       const results = await Promise.all(
         this.servers.map(async (config) => {
           const client: McpConnection =
-            config.url !== undefined || config.transport === "http"
-              ? new HttpMcpClient(config)
-              : new McpClient(config)
+            config.transport === "sse"
+              ? new SseMcpClient(config)
+              : config.url !== undefined || config.transport === "http"
+                ? new HttpMcpClient(config)
+                : new McpClient(config)
           try {
             await client.start()
             return { config, client }

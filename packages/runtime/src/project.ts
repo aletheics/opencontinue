@@ -38,8 +38,8 @@ export type CommandConfig = {
 
 export type McpServerConfig = {
   name: string
-  /** Inferred from `url`: HTTP when set, stdio otherwise. */
-  transport?: "stdio" | "http"
+  /** Inferred from `url`: HTTP (or SSE when configured), stdio otherwise. */
+  transport?: "stdio" | "http" | "sse"
   command?: string
   args?: string[]
   env?: Record<string, string>
@@ -201,7 +201,7 @@ function parseMcp(value: unknown): McpServerConfig[] {
         : {}
       servers.push({
         name,
-        transport: "http",
+        transport: entry.type === "sse" ? "sse" : "http",
         url,
         ...(Object.keys(headers).length > 0 ? { headers } : {}),
         ...(timeoutMs === undefined ? {} : { timeoutMs }),
