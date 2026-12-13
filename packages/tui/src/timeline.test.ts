@@ -96,6 +96,28 @@ describe("timeline", () => {
     ).toBe(true)
   })
 
+  it("shows a retry notice", () => {
+    const events: SessionEvent[] = [
+      { ...base, seq: 1, type: "message.user", text: "go" },
+      { ...base, seq: 2, type: "run.started", runId: "r1" },
+      {
+        ...base,
+        seq: 3,
+        type: "run.retrying",
+        runId: "r1",
+        attempt: 1,
+        delayMs: 2000,
+        error: "Provider request failed (429): rate limited",
+      },
+      { ...base, seq: 4, type: "run.completed", runId: "r1" },
+    ]
+
+    const timeline = timelineFromEvents(events)
+    expect(timeline.find((item) => item.kind === "meta")?.text).toContain(
+      "Retrying in 2s (attempt 1)",
+    )
+  })
+
   it("keeps tool diffs and token usage", () => {
     const events: SessionEvent[] = [
       { ...base, seq: 1, type: "run.started", runId: "r1" },

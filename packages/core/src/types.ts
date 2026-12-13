@@ -33,6 +33,13 @@ export type EventDraft =
   | { type: "run.completed"; runId: string }
   | { type: "run.failed"; runId: string; error: string; interrupted?: boolean }
   | {
+      type: "run.retrying"
+      runId: string
+      attempt: number
+      delayMs: number
+      error: string
+    }
+  | {
       type: "compaction.completed"
       uptoSeq: number
       summary: string

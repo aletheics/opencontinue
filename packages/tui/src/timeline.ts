@@ -196,6 +196,18 @@ export function reduceTimeline(items: TimelineItem[], event: SessionEvent): Time
     )
   }
 
+  if (event.type === "run.retrying") {
+    const seconds = Math.max(1, Math.round(event.delayMs / 1_000))
+    return [
+      ...items,
+      {
+        kind: "meta",
+        id: `retry:${event.runId}:${event.attempt}`,
+        text: `⟳ Retrying in ${seconds}s (attempt ${event.attempt}): ${event.error}`,
+      },
+    ]
+  }
+
   if (event.type === "run.failed") {
     const label = event.interrupted ? "Run interrupted" : "Run failed"
     return [

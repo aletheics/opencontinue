@@ -55,7 +55,12 @@ export type RunAgentOptions = {
   questions?: QuestionBroker
   /** Await external tool startup (MCP) before the first model call. */
   ready?: Promise<void>
+  /** Retry policy for transparent provider failures before any output. */
+  retry?: { maxRetries?: number; baseDelayMs?: number }
 }
+
+const LAST_STEP_PROMPT =
+  "This is your final step and tools are unavailable. Do not request tools. Summarize what you completed, what remains, and any risks."
 
 /**
  * One run: rebuild history, stream the model, execute tool calls, repeat until
@@ -143,46 +148,81 @@ export async function runAgent(options: RunAgentOptions): Promise<void> {
 
     const maxSteps =
       options.maxSteps ?? options.agent?.steps ?? DEFAULT_MAX_STEPS
+    const maxRetries = options.retry?.maxRetries ?? 2
+    const baseDelayMs = options.retry?.baseDelayMs ?? 500
     let finished = false
 
     for (let step = 0; step < maxSteps; step++) {
       throwIfAborted(signal)
+      const lastStep = step === maxSteps - 1
       const stepStartedAt = Date.now()
       let thinkingStarted = false
       let text = ""
       const calls: ToolCall[] = []
       const thinking: AssistantThinkingBlock[] = []
 
-      for await (const event of provider.streamChat({
-        model: provider.model,
-        messages: history,
-        tools: tools.definitions(),
-        signal,
-        reasoningEffort: options.reasoningEffort,
-      })) {
-        if (event.type === "text") {
-          text += event.text
-          store.append(sessionId, { type: "message.assistant.delta", runId, text: event.text })
-        } else if (event.type === "thinking") {
-          thinking.push(event.block)
-          if (!thinkingStarted) {
-            thinkingStarted = true
-            store.append(sessionId, {
-              type: "thinking.started",
-              runId,
-              step,
-            })
+      const messages = lastStep
+        ? [...history, { role: "user" as const, content: LAST_STEP_PROMPT }]
+        : history
+      const definitions = lastStep ? [] : tools.definitions()
+
+      let attempt = 0
+      for (;;) {
+        let emitted = false
+        try {
+          for await (const event of provider.streamChat({
+            model: provider.model,
+            messages,
+            tools: definitions,
+            signal,
+            reasoningEffort: options.reasoningEffort,
+          })) {
+            emitted = true
+            if (event.type === "text") {
+              text += event.text
+              store.append(sessionId, { type: "message.assistant.delta", runId, text: event.text })
+            } else if (event.type === "thinking") {
+              thinking.push(event.block)
+              if (!thinkingStarted) {
+                thinkingStarted = true
+                store.append(sessionId, {
+                  type: "thinking.started",
+                  runId,
+                  step,
+                })
+              }
+            } else if (event.type === "tool_call") {
+              calls.push(event.call)
+            } else {
+              store.append(sessionId, {
+                type: "usage",
+                runId,
+                inputTokens: event.inputTokens,
+                outputTokens: event.outputTokens,
+                totalTokens: event.totalTokens,
+              })
+            }
           }
-        } else if (event.type === "tool_call") {
-          calls.push(event.call)
-        } else {
+          break
+        } catch (error) {
+          if (signal?.aborted) throw error
+          if (
+            emitted ||
+            attempt >= maxRetries ||
+            !retryableProviderError(error)
+          ) {
+            throw error
+          }
+          attempt++
+          const delayMs = Math.min(8_000, baseDelayMs * 2 ** (attempt - 1))
           store.append(sessionId, {
-            type: "usage",
+            type: "run.retrying",
             runId,
-            inputTokens: event.inputTokens,
-            outputTokens: event.outputTokens,
-            totalTokens: event.totalTokens,
+            attempt,
+            delayMs,
+            error: error instanceof Error ? error.message : String(error),
           })
+          await sleep(delayMs, signal)
         }
       }
 
@@ -194,6 +234,24 @@ export async function runAgent(options: RunAgentOptions): Promise<void> {
           text: thinking.map((block) => block.text).join("\n\n").trim(),
           durationMs: Math.max(0, Date.now() - stepStartedAt),
         })
+      }
+
+      if (lastStep) {
+        if (text === "" && calls.length > 0) {
+          store.append(sessionId, {
+            type: "message.assistant.delta",
+            runId,
+            text: "(no final summary)",
+          })
+          text = "(no final summary)"
+        }
+        history.push({
+          role: "assistant",
+          content: text,
+          ...(thinking.length ? { thinking } : {}),
+        })
+        finished = true
+        break
       }
 
       if (text === "" && calls.length === 0) {
@@ -294,6 +352,45 @@ export async function runAgent(options: RunAgentOptions): Promise<void> {
       ...(signal?.aborted ? { interrupted: true } : {}),
     })
   }
+}
+
+/**
+ * Transient provider failures worth retrying before any output is emitted.
+ * Authentication, invalid requests, and content policy errors fail fast.
+ */
+export function retryableProviderError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  if (
+    /ECONNRESET|ETIMEDOUT|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|socket hang up|fetch failed|network/i.test(
+      message,
+    )
+  ) {
+    return true
+  }
+  const status = /\((\d{3})\)/.exec(message)?.[1]
+  if (status) {
+    const code = Number(status)
+    return code === 408 || code === 409 || code === 425 || code === 429 || code >= 500
+  }
+  return /rate limit|overloaded|temporarily unavailable|try again/i.test(message)
+}
+
+function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason instanceof Error ? signal.reason : new Error("Aborted"))
+      return
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort)
+      resolve()
+    }, Math.max(0, ms))
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(signal?.reason instanceof Error ? signal.reason : new Error("Aborted"))
+    }
+    signal?.addEventListener("abort", onAbort, { once: true })
+  })
 }
 
 function throwIfAborted(signal: AbortSignal | undefined): void {

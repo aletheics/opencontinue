@@ -1,4 +1,9 @@
-export { DEFAULT_SYSTEM_PROMPT, runAgent, type RunAgentOptions } from "./agent.js"
+export {
+  DEFAULT_SYSTEM_PROMPT,
+  retryableProviderError,
+  runAgent,
+  type RunAgentOptions,
+} from "./agent.js"
 export {
   COMPACTION_PROMPT,
   compactSession,

@@ -713,6 +713,174 @@ describe("runAgent", () => {
     ).toMatchObject({ error: expect.stringContaining("not available") })
   })
 
+  it("retries a transient provider failure before any output", async () => {
+    const workspace = await makeWorkspace()
+    const store = new MemorySessionStore()
+    const session = store.create()
+    store.append(session.id, { type: "message.user", text: "hi" })
+
+    let calls = 0
+    const provider: ChatProvider = {
+      id: "fake",
+      model: "fake",
+      async *streamChat() {
+        calls++
+        if (calls === 1) throw new Error("Provider request failed (429): rate limited")
+        yield { type: "text", text: "recovered" }
+      },
+    }
+
+    await runAgent({
+      store,
+      sessionId: session.id,
+      provider,
+      tools: new ToolRegistry(),
+      permissions: allowAll,
+      workspace,
+      retry: { maxRetries: 2, baseDelayMs: 1 },
+    })
+
+    expect(calls).toBe(2)
+    expect(
+      store
+        .events(session.id)
+        .find((event) => event.type === "run.retrying"),
+    ).toMatchObject({ attempt: 1, error: expect.stringContaining("429") })
+    expect(store.snapshot(session.id)?.messages.at(-1)).toEqual({
+      role: "assistant",
+      text: "recovered",
+    })
+  })
+
+  it("does not retry authentication failures", async () => {
+    const workspace = await makeWorkspace()
+    const store = new MemorySessionStore()
+    const session = store.create()
+    store.append(session.id, { type: "message.user", text: "hi" })
+
+    let calls = 0
+    const provider: ChatProvider = {
+      id: "fake",
+      model: "fake",
+      async *streamChat() {
+        calls++
+        throw new Error("Provider request failed (401): invalid key")
+      },
+    }
+
+    await runAgent({
+      store,
+      sessionId: session.id,
+      provider,
+      tools: new ToolRegistry(),
+      permissions: allowAll,
+      workspace,
+      retry: { maxRetries: 2, baseDelayMs: 1 },
+    })
+
+    expect(calls).toBe(1)
+    expect(
+      store.events(session.id).some((event) => event.type === "run.retrying"),
+    ).toBe(false)
+    expect(
+      store.events(session.id).some((event) => event.type === "run.failed"),
+    ).toBe(true)
+  })
+
+  it("does not retry after partial output", async () => {
+    const workspace = await makeWorkspace()
+    const store = new MemorySessionStore()
+    const session = store.create()
+    store.append(session.id, { type: "message.user", text: "hi" })
+
+    let calls = 0
+    const provider: ChatProvider = {
+      id: "fake",
+      model: "fake",
+      async *streamChat() {
+        calls++
+        yield { type: "text", text: "partial" }
+        throw new Error("Provider request failed (500): stream broke")
+      },
+    }
+
+    await runAgent({
+      store,
+      sessionId: session.id,
+      provider,
+      tools: new ToolRegistry(),
+      permissions: allowAll,
+      workspace,
+      retry: { maxRetries: 2, baseDelayMs: 1 },
+    })
+
+    expect(calls).toBe(1)
+    expect(
+      store
+        .events(session.id)
+        .filter((event) => event.type === "message.assistant.delta"),
+    ).toHaveLength(1)
+    expect(
+      store.events(session.id).some((event) => event.type === "run.retrying"),
+    ).toBe(false)
+  })
+
+  it("disables tools on the final step and asks for a summary", async () => {
+    const workspace = await makeWorkspace()
+    const store = new MemorySessionStore()
+    const session = store.create()
+    store.append(session.id, { type: "message.user", text: "do it" })
+
+    let step = 0
+    let finalTools: number | undefined
+    let finalPrompt = ""
+    const provider: ChatProvider = {
+      id: "fake",
+      model: "fake",
+      async *streamChat(request) {
+        step++
+        if (step === 1) {
+          yield {
+            type: "tool_call",
+            call: {
+              id: "call_1",
+              name: "bash",
+              arguments: JSON.stringify({ command: "echo hi" }),
+            },
+          }
+          return
+        }
+        finalTools = request.tools?.length
+        finalPrompt =
+          request.messages.at(-1)?.content ?? ""
+        yield { type: "text", text: "summary of the work" }
+      },
+    }
+
+    await runAgent({
+      store,
+      sessionId: session.id,
+      provider,
+      tools: new ToolRegistry(),
+      permissions: allowAll,
+      workspace,
+      maxSteps: 2,
+    })
+
+    expect(finalTools).toBe(0)
+    expect(finalPrompt).toContain("final step")
+    expect(store.events(session.id).some((event) => event.type === "run.completed")).toBe(
+      true,
+    )
+    expect(store.events(session.id).some((event) => event.type === "run.failed")).toBe(
+      false,
+    )
+    expect(store.snapshot(session.id)?.messages.at(-1)).toEqual({
+      role: "assistant",
+      text: "summary of the work",
+    })
+  })
+
   it("records a failed run", async () => {
     const workspace = await makeWorkspace()
     const store = new MemorySessionStore()

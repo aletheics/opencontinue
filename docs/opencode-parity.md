@@ -153,7 +153,7 @@ Legend: **done**, **partial**, **planned**, **out**.
 - **done** `session <list|export|import|rename|undo|compact|archive|unarchive|delete>`,
   `auth <list|login|logout>`, and `models [provider]`.
 - **done** `stats [--days] [--models] [--tools] [--json]`.
-- **planned** `agent list`, `mcp` CLI management.
+- **planned** `agent list`, `mcp` CLI management, retry policy flags.
 - **out** `upgrade`, `service`, `machine`, `pair`, `acp`.
 
 ### 3.9 Server API
@@ -186,8 +186,9 @@ Each item is one commit-sized slice with tests.
 ### P1 — core tools and runtime
 
 4. **Tool improvements.** (patch, webfetch, websearch, and question done).
-5. **Step limits and retry.** Configurable `steps`, retry classification,
-   `session.retry` events.
+5. **Step limits and retry.** (Done: configurable `steps`, final-step summary
+   with tools disabled, retry on 429/5xx/network before output, `run.retrying`
+   events. Provider-specific classification and retry after output are later.)
 6. **Compaction.** Manual and automatic threshold compaction (done).
 
 ### P2 — session management

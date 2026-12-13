@@ -68,6 +68,15 @@ export function buildEvent(
           ? {}
           : { interrupted: draft.interrupted }),
       }
+    case "run.retrying":
+      return {
+        ...base,
+        type: draft.type,
+        runId: draft.runId,
+        attempt: draft.attempt,
+        delayMs: draft.delayMs,
+        error: draft.error,
+      }
     case "usage":
       return {
         ...base,
@@ -236,6 +245,14 @@ export function draftOf(event: SessionEvent): EventDraft | null {
         ...(event.interrupted === undefined
           ? {}
           : { interrupted: event.interrupted }),
+      }
+    case "run.retrying":
+      return {
+        type: event.type,
+        runId: event.runId,
+        attempt: event.attempt,
+        delayMs: event.delayMs,
+        error: event.error,
       }
     case "usage":
       return {

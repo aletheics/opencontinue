@@ -137,6 +137,8 @@ Agents: `build` is the default and `plan` is read-only. Select one with `--agent
 
 A session with a generic title is renamed from its first prompt. Set `OPENCONTINUE_AUTO_TITLE=0` to keep the original title.
 
+Transient provider failures (429, 5xx, network errors) are retried up to twice with backoff before any output is emitted; the TUI shows `⟳ Retrying in Ns (attempt X)`. Authentication and invalid-request errors fail immediately, and a failure after partial output is never replayed. On the final allowed step (`agent.steps` or the 12-step default), tools are disabled and the model is asked to summarize what it completed and what remains.
+
 Automatic compaction runs after a turn when the latest provider usage exceeds `compaction.threshold` (default 100000 tokens), summarizing only usage since the last compaction. Set `compaction.auto` to false or `OPENCONTINUE_AUTO_COMPACT=0` to disable it; `OPENCONTINUE_COMPACT_THRESHOLD` overrides the threshold.
 
 Permission rules are ordered last-match-wins: put broad rules first and narrow overrides last. `*/?` wildcards match across path separators, as in OpenCode. The permission dialog replies `once`, `always` (remember for this session), or `reject` with optional feedback.

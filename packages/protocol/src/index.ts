@@ -161,6 +161,14 @@ export const SessionEvent = z.discriminatedUnion("type", [
   }),
   z.object({
     ...eventBase,
+    type: z.literal("run.retrying"),
+    runId: z.string(),
+    attempt: z.number().int().positive(),
+    delayMs: z.number().int().nonnegative(),
+    error: z.string(),
+  }),
+  z.object({
+    ...eventBase,
     type: z.literal("compaction.completed"),
     /** Events at or before this sequence are replaced by the summary. */
     uptoSeq: EventSeq,
