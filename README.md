@@ -114,6 +114,22 @@ Agents: `build` is the default and `plan` is read-only. Select one with `--agent
 
 Permission rules are ordered last-match-wins: put broad rules first and narrow overrides last. `*/?` wildcards match across path separators, as in OpenCode. The permission dialog replies `once`, `always` (remember for this session), or `reject` with optional feedback.
 
+Local MCP servers register their tools at startup:
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "files": {
+        "command": ["npx", "-y", "@modelcontextprotocol/server-filesystem", "."]
+      }
+    }
+  }
+}
+```
+
+Tools appear as `mcp__<server>__<tool>` with their real JSON Schema, use the `execute` capability, and are evaluated under the `mcp` permission action (resource `server:tool`). A server that fails to start logs a warning without blocking chat; the health endpoint reports connected tools and errors.
+
 Reasoning effort: OpenAI o-series/GPT-5/GPT-6 use `reasoning_effort`; Claude 3.7/4/5 models map `Low / Medium / High` to extended-thinking budgets. Cycle with `shift+R` when the prompt is empty or `/reasoning`. `Auto` sends no parameter; unsupported providers hide the control rather than sending unknown fields. The choice persists in the global config, and `OPENCONTINUE_REASONING_EFFORT` overrides it for CI.
 
 ## Checks

@@ -53,6 +53,8 @@ export type RunAgentOptions = {
   backgroundTasks?: BackgroundTaskManager
   /** Lets tools ask the user structured questions. */
   questions?: QuestionBroker
+  /** Await external tool startup (MCP) before the first model call. */
+  ready?: Promise<void>
 }
 
 /**
@@ -63,6 +65,7 @@ export async function runAgent(options: RunAgentOptions): Promise<void> {
   const { store, sessionId, provider, tools, permissions, workspace, systemPrompt, signal } =
     options
 
+  if (options.ready) await options.ready.catch(() => {})
   const history = projectHistory(store.events(sessionId))
   if (systemPrompt) history.unshift({ role: "system", content: systemPrompt })
 

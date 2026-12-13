@@ -22,6 +22,7 @@ import {
   BackgroundTaskManager,
   compactSession as compactStoreSession,
   composeSystemPrompt,
+  createMcpManager,
   createSkillTool,
   DEFAULT_SYSTEM_PROMPT,
   defaultAgent,
@@ -38,6 +39,7 @@ import {
   skillsPrompt,
   toPermissionRule,
   type AgentDefinition,
+  type McpManager,
   type PermissionMode,
   type PermissionPolicy,
   type SkillDefinition,
@@ -74,6 +76,8 @@ export class LocalSessionClient implements OpenContinueClient {
   private readonly agents: AgentDefinition[]
   private readonly skills: SkillDefinition[]
   private readonly questions: QuestionBroker
+  private readonly mcp: McpManager
+  private readonly mcpReady: Promise<void>
   private readonly defaultAgentId: string
   private readonly defaultModel: string | undefined
   private closed = false
@@ -122,6 +126,12 @@ export class LocalSessionClient implements OpenContinueClient {
     )
     this.backgroundTasks = new BackgroundTaskManager(options.store)
     this.questions = new QuestionBroker(options.store)
+    this.mcp = createMcpManager(project.mcp)
+    this.mcpReady = this.mcp.start().then(() => {
+      for (const tool of this.mcp.list()) {
+        if (!this.tools.get(tool.name)) this.tools.add(tool)
+      }
+    })
   }
 
   async answerQuestion(
@@ -352,6 +362,7 @@ export class LocalSessionClient implements OpenContinueClient {
       signal: controller.signal,
       backgroundTasks: this.backgroundTasks,
       questions: this.questions,
+      ready: this.mcpReady,
     }).finally(() => {
       if (this.activeRuns.get(sessionId) === controller) this.activeRuns.delete(sessionId)
     })
@@ -513,6 +524,7 @@ export class LocalSessionClient implements OpenContinueClient {
     for (const controller of this.activeRuns.values()) controller.abort()
     this.activeRuns.clear()
     this.backgroundTasks.close()
+    void this.mcp.close()
   }
 
   private snapshot(sessionId: string): SessionSnapshot {

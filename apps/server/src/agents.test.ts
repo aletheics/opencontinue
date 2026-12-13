@@ -1,4 +1,8 @@
 import { randomUUID } from "node:crypto"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
 
 import { describe, expect, it, vi } from "vitest"
 
@@ -12,7 +16,7 @@ import {
 } from "@opencontinue/runtime"
 import { ToolRegistry, writeTool } from "@opencontinue/tools"
 
-import { createApp } from "./index.js"
+import { closeServer, createApp, startServer } from "./index.js"
 
 const headers = {
   authorization: "Bearer test-token",
@@ -279,6 +283,49 @@ describe("agent API", () => {
       expect(await response.json()).toEqual({ models: ["echo"] })
     } finally {
       tasks.close()
+    }
+  })
+
+  it("registers local MCP tools at startup", async () => {
+    const workspace = await mkdtemp(path.join(os.tmpdir(), "opencontinue-mcp-"))
+    const fixture = fileURLToPath(
+      new URL(
+        "../../../packages/runtime/src/fixtures/mcp-server.mjs",
+        import.meta.url,
+      ),
+    )
+    await writeFile(
+      path.join(workspace, "opencontinue.json"),
+      JSON.stringify({
+        mcp: {
+          servers: {
+            fixture: { command: [process.execPath, fixture] },
+          },
+        },
+      }),
+    )
+
+    const running = startServer({
+      provider: new EchoProvider(),
+      port: 0,
+      workspace,
+      permissionMode: "auto",
+    })
+    try {
+      await running.mcp.start()
+      const response = await running.app.request("/health", {
+        headers: { authorization: `Bearer ${running.token}` },
+      })
+      expect(await response.json()).toMatchObject({
+        mcp: {
+          tools: ["mcp__fixture__echo"],
+          errors: [],
+        },
+      })
+    } finally {
+      await closeServer(running.server)
+      running.store.close()
+      await rm(workspace, { recursive: true, force: true })
     }
   })
 

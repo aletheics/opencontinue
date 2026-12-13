@@ -164,6 +164,47 @@ describe("loadProjectConfig", () => {
     })
   })
 
+  it("reads local MCP server definitions and skips remote ones", async () => {
+    const workspace = await makeWorkspace()
+    await writeFile(
+      path.join(workspace, "opencontinue.json"),
+      JSON.stringify({
+        mcp: {
+          servers: {
+            files: {
+              type: "local",
+              command: ["node", "server.js"],
+              environment: { TOKEN: "x" },
+              timeout: 15000,
+            },
+            shorthand: {
+              command: "npx",
+              args: ["-y", "some-mcp"],
+            },
+            disabled: { command: "node", enabled: false },
+            remote: { type: "remote", url: "https://example.com/mcp" },
+          },
+        },
+      }),
+    )
+
+    const config = loadProjectConfig(workspace)
+    expect(config.mcp).toEqual([
+      {
+        name: "files",
+        command: "node",
+        args: ["server.js"],
+        env: { TOKEN: "x" },
+        timeoutMs: 15000,
+      },
+      {
+        name: "shorthand",
+        command: "npx",
+        args: ["-y", "some-mcp"],
+      },
+    ])
+  })
+
   it("expands instruction globs inside the workspace only", async () => {
     const workspace = await makeWorkspace()
     await mkdir(path.join(workspace, "docs"), { recursive: true })

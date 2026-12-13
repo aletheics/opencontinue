@@ -1,0 +1,353 @@
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
+
+import type { Tool } from "@opencontinue/tools"
+import { z } from "zod"
+
+import type { McpServerConfig } from "./project.js"
+
+type RpcMessage = {
+  jsonrpc?: string
+  id?: number | string
+  method?: string
+  params?: unknown
+  result?: unknown
+  error?: { code?: number; message?: string; data?: unknown }
+}
+
+export type McpToolInfo = {
+  name: string
+  description?: string
+  inputSchema?: unknown
+}
+
+export type McpClientOptions = {
+  timeoutMs?: number
+}
+
+const DEFAULT_TIMEOUT_MS = 20_000
+const MAX_STDERR = 4_000
+
+/**
+ * Minimal MCP stdio client: newline-delimited JSON-RPC 2.0 with the
+ * initialize handshake and the tools capability.
+ */
+export class McpClient {
+  private child: ChildProcessWithoutNullStreams | undefined
+  private readonly pending = new Map<
+    number,
+    {
+      resolve: (value: unknown) => void
+      reject: (error: Error) => void
+      timer: ReturnType<typeof setTimeout>
+      cleanup?: () => void
+    }
+  >()
+  private buffer = ""
+  private nextId = 1
+  private stderr = ""
+  private tools: McpToolInfo[] = []
+  private started: Promise<void> | undefined
+  private closed = false
+  private readonly timeoutMs: number
+
+  constructor(
+    private readonly config: McpServerConfig,
+    options: McpClientOptions = {},
+  ) {
+    this.timeoutMs = options.timeoutMs ?? config.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  }
+
+  start(): Promise<void> {
+    this.started ??= this.initialize()
+    return this.started
+  }
+
+  private async initialize(): Promise<void> {
+    this.child = spawn(this.config.command, this.config.args, {
+      cwd: this.config.cwd,
+      env: { ...process.env, ...(this.config.env ?? {}) },
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
+    })
+    this.child.stdout.setEncoding("utf8")
+    this.child.stdout.on("data", (chunk: string) => this.consume(chunk))
+    this.child.stderr.setEncoding("utf8")
+    this.child.stderr.on("data", (chunk: string) => {
+      this.stderr = (this.stderr + chunk).slice(-MAX_STDERR)
+    })
+    this.child.on("error", (error) => this.failAll(error))
+    this.child.on("exit", (code) => {
+      if (!this.closed) {
+        this.failAll(
+          new Error(
+            `MCP server ${this.config.name} exited (${
+              code ?? "signal"
+            })${this.stderr ? `: ${this.stderr.trim()}` : ""}`,
+          ),
+        )
+      }
+    })
+
+    await this.request("initialize", {
+      protocolVersion: "2024-11-05",
+      capabilities: {},
+      clientInfo: { name: "opencontinue", version: "0.0.1" },
+    })
+    this.notify("notifications/initialized", {})
+    const listed = (await this.request("tools/list", {})) as {
+      tools?: McpToolInfo[]
+    }
+    this.tools = Array.isArray(listed.tools) ? listed.tools : []
+  }
+
+  listTools(): McpToolInfo[] {
+    return this.tools
+  }
+
+  async callTool(
+    name: string,
+    args: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    await this.start()
+    const result = (await this.request(
+      "tools/call",
+      { name, arguments: args },
+      signal,
+    )) as {
+      content?: Array<Record<string, unknown>>
+      structuredContent?: unknown
+      isError?: boolean
+    }
+
+    const parts: string[] = []
+    for (const item of Array.isArray(result.content) ? result.content : []) {
+      if (item.type === "text" && typeof item.text === "string") {
+        parts.push(item.text)
+      } else if (item.type === "image" && typeof item.mimeType === "string") {
+        parts.push(`[image ${item.mimeType}]`)
+      } else if (item.type === "resource" && typeof item.uri === "string") {
+        parts.push(`[resource ${item.uri}]`)
+      } else {
+        parts.push(JSON.stringify(item))
+      }
+    }
+    if (parts.length === 0 && result.structuredContent !== undefined) {
+      parts.push(JSON.stringify(result.structuredContent, null, 2))
+    }
+    const output = parts.join("\n") || "(no output)"
+    if (result.isError) throw new Error(output)
+    return output
+  }
+
+  close(): void {
+    this.closed = true
+    this.failAll(new Error(`MCP server ${this.config.name} closed`))
+    this.child?.stdin.end()
+    this.child?.kill()
+    this.child = undefined
+  }
+
+  private notify(method: string, params: unknown): void {
+    this.write({ jsonrpc: "2.0", method, params })
+  }
+
+  private request(
+    method: string,
+    params: unknown,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    if (this.closed) return Promise.reject(new Error("MCP client is closed"))
+    if (signal?.aborted) return Promise.reject(new Error("Aborted"))
+
+    const id = this.nextId++
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id)
+        reject(new Error(`MCP request ${method} timed out`))
+      }, this.timeoutMs)
+      timer.unref?.()
+
+      const onAbort = () => {
+        const entry = this.pending.get(id)
+        if (!entry) return
+        this.pending.delete(id)
+        clearTimeout(entry.timer)
+        entry.cleanup?.()
+        reject(new Error("Aborted"))
+      }
+      const cleanup = signal
+        ? () => signal.removeEventListener("abort", onAbort)
+        : undefined
+      signal?.addEventListener("abort", onAbort, { once: true })
+
+      this.pending.set(id, { resolve, reject, timer, cleanup })
+      this.write({ jsonrpc: "2.0", id, method, params })
+    })
+  }
+
+  private write(message: RpcMessage): void {
+    this.child?.stdin.write(`${JSON.stringify(message)}\n`)
+  }
+
+  private consume(chunk: string): void {
+    this.buffer += chunk
+    let boundary = this.buffer.indexOf("\n")
+    while (boundary >= 0) {
+      const line = this.buffer.slice(0, boundary).trim()
+      this.buffer = this.buffer.slice(boundary + 1)
+      boundary = this.buffer.indexOf("\n")
+      if (!line) continue
+      let message: RpcMessage
+      try {
+        message = JSON.parse(line) as RpcMessage
+      } catch {
+        continue
+      }
+      this.handle(message)
+    }
+  }
+
+  private handle(message: RpcMessage): void {
+    if (message.id !== undefined && !message.method) {
+      const entry = this.pending.get(Number(message.id))
+      if (!entry) return
+      this.pending.delete(Number(message.id))
+      clearTimeout(entry.timer)
+      entry.cleanup?.()
+      if (message.error) {
+        entry.reject(
+          new Error(
+            `MCP error ${message.error.code ?? "?"}: ${
+              message.error.message ?? "unknown"
+            }`,
+          ),
+        )
+      } else {
+        entry.resolve(message.result)
+      }
+      return
+    }
+
+    if (message.id !== undefined && message.method) {
+      // Servers may ask the client for capabilities we do not provide.
+      this.write({
+        jsonrpc: "2.0",
+        id: message.id,
+        error: { code: -32601, message: "Method not found" },
+      })
+    }
+  }
+
+  private failAll(error: Error): void {
+    for (const [id, entry] of this.pending) {
+      this.pending.delete(id)
+      clearTimeout(entry.timer)
+      entry.cleanup?.()
+      entry.reject(error)
+    }
+  }
+}
+
+function sanitize(value: string): string {
+  return value.replace(/[^A-Za-z0-9_-]+/g, "_")
+}
+
+function mcpTool(
+  server: string,
+  client: McpClient,
+  info: McpToolInfo,
+): Tool {
+  const name = `mcp__${sanitize(server)}__${sanitize(info.name)}`
+  return {
+    name,
+    description: `[MCP ${server}] ${info.description ?? info.name}`,
+    capability: "execute",
+    input: z.object({}).passthrough(),
+    parameters:
+      info.inputSchema ?? { type: "object", properties: {}, additionalProperties: true },
+    async execute(raw, context) {
+      if (context.signal?.aborted) throw new Error("Aborted")
+      const args =
+        typeof raw === "object" && raw !== null
+          ? (raw as Record<string, unknown>)
+          : {}
+      return client.callTool(info.name, args, context.signal)
+    },
+  }
+}
+
+/**
+ * Owns the local MCP servers. `start` connects in parallel and never rejects;
+ * failures are reported through `errors` so one bad server cannot block chat.
+ */
+export class McpManager {
+  private readonly clients: Array<{ server: string; client: McpClient }> = []
+  private tools: Tool[] = []
+  private startPromise: Promise<void> | undefined
+  readonly errors: string[] = []
+
+  constructor(private readonly servers: readonly McpServerConfig[]) {}
+
+  start(): Promise<void> {
+    this.startPromise ??= (async () => {
+      const results = await Promise.all(
+        this.servers.map(async (config) => {
+          const client = new McpClient(config)
+          try {
+            await client.start()
+            return { config, client }
+          } catch (error) {
+            client.close()
+            this.errors.push(
+              `${config.name}: ${
+                error instanceof Error ? error.message : String(error)
+              }`,
+            )
+            return undefined
+          }
+        }),
+      )
+
+      const used = new Set<string>()
+      const tools: Tool[] = []
+      for (const result of results) {
+        if (!result) continue
+        this.clients.push({
+          server: result.config.name,
+          client: result.client,
+        })
+        for (const info of result.client.listTools()) {
+          const tool = mcpTool(result.config.name, result.client, info)
+          let name = tool.name
+          let suffix = 2
+          while (used.has(name)) name = `${tool.name}_${suffix++}`
+          used.add(name)
+          tools.push({ ...tool, name })
+        }
+      }
+      this.tools = tools
+    })()
+    return this.startPromise
+  }
+
+  list(): Tool[] {
+    return this.tools
+  }
+
+  async close(): Promise<void> {
+    for (const { client } of this.clients) client.close()
+    this.clients.length = 0
+    this.tools = []
+  }
+
+  errorSummary(): string | undefined {
+    return this.errors.length > 0 ? this.errors.join("; ") : undefined
+  }
+}
+
+export function createMcpManager(
+  servers: readonly McpServerConfig[],
+): McpManager {
+  return new McpManager(servers)
+}

@@ -25,6 +25,13 @@ export {
 } from "./background.js"
 export { runDirectShell, type RunDirectShellOptions } from "./direct-shell.js"
 export { latestCompaction, projectHistory } from "./history.js"
+export {
+  createMcpManager,
+  McpClient,
+  McpManager,
+  type McpClientOptions,
+  type McpToolInfo,
+} from "./mcp.js"
 export { QuestionBroker } from "./questions.js"
 export {
   revertSession,
@@ -56,6 +63,7 @@ export {
   parseFrontmatter,
   type AgentConfig,
   type AgentModeConfig,
+  type McpServerConfig,
   type PermissionEffect,
   type PermissionRuleConfig,
   type ProjectConfig,

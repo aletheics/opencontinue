@@ -28,6 +28,15 @@ export type AgentConfig = {
   disabled?: boolean
 }
 
+export type McpServerConfig = {
+  name: string
+  command: string
+  args: string[]
+  env?: Record<string, string>
+  cwd?: string
+  timeoutMs?: number
+}
+
 export type ProjectConfig = {
   permissionMode?: PermissionMode
   /** Legacy tool-name lists, kept for projects written before rule sets. */
@@ -43,6 +52,8 @@ export type ProjectConfig = {
   /** Default primary agent id. */
   agent?: string
   agents: AgentConfig[]
+  /** Local stdio MCP servers. Remote servers are not supported yet. */
+  mcp: McpServerConfig[]
 }
 
 const MAX_INSTRUCTION_BYTES = 20_000
@@ -103,7 +114,62 @@ export function loadProjectConfig(workspace: string): ProjectConfig {
       ? { agent: parsed.agent.trim() }
       : {}),
     agents,
+    mcp: parseMcp(parsed.mcp),
   }
+}
+
+/** Accepts `{ servers: { name: {...} } }` and a bare `{ name: {...} }` map. */
+function parseMcp(value: unknown): McpServerConfig[] {
+  if (!isRecord(value)) return []
+  const record = isRecord(value.servers) ? value.servers : value
+  const servers: McpServerConfig[] = []
+
+  for (const [name, entry] of Object.entries(record)) {
+    if (!isRecord(entry)) continue
+    if (entry.enabled === false || entry.disabled === true) continue
+    if (
+      typeof entry.type === "string" &&
+      entry.type !== "local" &&
+      entry.type !== "stdio"
+    ) {
+      // Remote/SSE servers are a later slice.
+      continue
+    }
+
+    let command: string | undefined
+    let args: string[] = []
+    if (Array.isArray(entry.command)) {
+      const [first, ...rest] = entry.command
+      command = typeof first === "string" ? first : undefined
+      args = rest.filter((item): item is string => typeof item === "string")
+    } else if (typeof entry.command === "string") {
+      command = entry.command
+      args = stringList(entry.args)
+    }
+    if (!command) continue
+
+    const environment = isRecord(entry.environment)
+      ? entry.environment
+      : isRecord(entry.env)
+        ? entry.env
+        : {}
+    const env: Record<string, string> = {}
+    for (const [key, item] of Object.entries(environment)) {
+      if (typeof item === "string") env[key] = item
+    }
+    const timeoutMs = positiveInt(entry.timeout)
+
+    servers.push({
+      name,
+      command,
+      args,
+      ...(Object.keys(env).length > 0 ? { env } : {}),
+      ...(typeof entry.cwd === "string" ? { cwd: entry.cwd } : {}),
+      ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    })
+  }
+
+  return servers
 }
 
 function readProjectJson(root: string): Record<string, unknown> {

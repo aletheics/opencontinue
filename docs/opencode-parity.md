@@ -34,7 +34,7 @@ Reference checkout: the local, read-only OpenCode tree under `opencode-dev/`
 | Permissions | Rule sets (`action/resource/effect`), per-agent, saved allows | mode + tool allow/ask/deny | Rule sets with wildcard resources |
 | Config | `opencode.jsonc`, global/project/managed, agents, providers, MCP, plugins | `~/.opencontinue/config.json` + `.opencontinue/opencontinue.json` | OpenCode-style keys, backward compatible |
 | Sessions | fork, revert, compaction, export/import, search, stats | fork, export/import | Add rename/delete/archive/revert/compact/stats |
-| MCP | stdio/SSE/HTTP + OAuth | none | MCP client + tool namespace |
+| MCP | stdio/SSE/HTTP + OAuth | stdio tools, namespace, permissions | Add remote transports/OAuth/resources |
 | Plugins | local/package plugins with hooks | none | Deferred |
 | LSP | config + events only (no runtime) | none | Deferred |
 | TUI | SolidJS + OpenTUI, routes/dialogs/keybinds/themes | Ink, custom editorial renderer | Add agent/model pickers, dialogs, keybinds |
@@ -108,8 +108,9 @@ Legend: **done**, **partial**, **planned**, **out**.
 ### 3.5 Config and project context
 
 - **done** OpenCode-style keys: `model`, `agent`, `agents`, `permissions`
-  rule arrays (or action shorthand), `instructions` globs; agent Markdown
-  frontmatter; legacy `permissions: {mode, allow, ask, deny}` still loads.
+  rule arrays (or action shorthand), `instructions` globs, `mcp.servers`
+  (local stdio); agent Markdown frontmatter; legacy
+  `permissions: {mode, allow, ask, deny}` still loads.
 - **planned** JSONC parsing, `{env:VAR}` / `{file:path}` substitution,
   `commands`, `skills`, `providers`, `mcp`, `compaction`.
 
@@ -194,7 +195,9 @@ Each item is one commit-sized slice with tests.
 
 ### P4 — extensibility
 
-12. **MCP client** (stdio first) and namespaced tools.
+12. **MCP client** (done: local stdio tools, `mcp__server__tool`
+    namespace, `mcp` permission action; remote transports, OAuth,
+    resources, and prompts later).
 13. **Skills** discovery and activation (done: workspace and global files;
     config/URL sources later).
 14. **Subagent** tool with child sessions (done blocking; streaming a

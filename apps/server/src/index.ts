@@ -41,6 +41,7 @@ import {
   BackgroundTaskManager,
   compactSession,
   composeSystemPrompt,
+  createMcpManager,
   createSkillTool,
   DEFAULT_SYSTEM_PROMPT,
   defaultAgent,
@@ -57,6 +58,7 @@ import {
   skillsPrompt,
   toPermissionRule,
   type AgentDefinition,
+  type McpManager,
   type PermissionMode,
   type ProjectConfig,
   type SkillDefinition,
@@ -106,6 +108,7 @@ export type RunningServer = {
   agents: AgentDefinition[]
   agent: string
   model?: string
+  mcp: McpManager
   warning?: string
 }
 
@@ -119,6 +122,9 @@ export type AppExtras = {
   providerFor?: (model?: string) => ChatProvider
   skills?: readonly SkillDefinition[]
   questions?: QuestionBroker
+  /** Resolves after local MCP servers connect and register tools. */
+  mcpReady?: Promise<void>
+  mcp?: McpManager
 }
 
 export function createApp(
@@ -177,6 +183,14 @@ export function createApp(
       ...(extras.defaultModel === undefined
         ? {}
         : { model: extras.defaultModel }),
+      ...(extras.mcp === undefined
+        ? {}
+        : {
+            mcp: {
+              tools: extras.mcp.list().map((tool) => tool.name),
+              errors: extras.mcp.errors,
+            },
+          }),
     }),
   )
 
@@ -445,6 +459,7 @@ export function createApp(
       signal: controller.signal,
       backgroundTasks,
       ...(extras.questions === undefined ? {} : { questions: extras.questions }),
+      ...(extras.mcpReady === undefined ? {} : { ready: extras.mcpReady }),
     }).finally(() => {
       if (activeRuns.get(sessionId) === controller) activeRuns.delete(sessionId)
     })
@@ -759,6 +774,14 @@ export function startServer(options: StartServerOptions = {}): RunningServer {
   const backgroundTasks =
     options.backgroundTasks ?? new BackgroundTaskManager(store)
   const questions = new QuestionBroker(store)
+  const mcp = createMcpManager(project.mcp)
+  const mcpReady = mcp.start().then(() => {
+    for (const tool of mcp.list()) {
+      if (!tools.get(tool.name)) tools.add(tool)
+    }
+    const errors = mcp.errorSummary()
+    if (errors) console.warn(`mcp: ${errors}`)
+  })
   const reasoning = {
     effort: options.reasoningEffort ?? settings.reasoningEffort ?? "auto",
   }
@@ -781,6 +804,8 @@ export function startServer(options: StartServerOptions = {}): RunningServer {
       providerFor,
       skills,
       questions,
+      mcpReady,
+      mcp,
     },
   )
   const port = options.port ?? Number(process.env.OPENCONTINUE_PORT ?? 8787)
@@ -791,7 +816,10 @@ export function startServer(options: StartServerOptions = {}): RunningServer {
   })
   const address = server.address()
   const boundPort = typeof address === "object" && address !== null ? address.port : port
-  server.on("close", () => backgroundTasks.close())
+  server.on("close", () => {
+    backgroundTasks.close()
+    void mcp.close()
+  })
 
   return {
     app,
@@ -807,6 +835,7 @@ export function startServer(options: StartServerOptions = {}): RunningServer {
     agents,
     agent: defaultAgentInfo.id,
     ...(defaultModel === undefined ? {} : { model: defaultModel }),
+    mcp,
     warning: selection.warning,
   }
 }

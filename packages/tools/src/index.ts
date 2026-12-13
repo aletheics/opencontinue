@@ -130,6 +130,8 @@ export type Tool = {
   description: string
   capability: ToolCapability
   input: z.ZodTypeAny
+  /** Raw JSON Schema for providers, overriding the schema derived from `input`. */
+  parameters?: unknown
   execute(raw: unknown, context: ToolContext): Promise<ToolOutput>
   preview?(raw: unknown, context: ToolContext): Promise<ToolPreview>
 }
@@ -1000,7 +1002,9 @@ export class ToolRegistry {
     return this.list().map((tool) => ({
       name: tool.name,
       description: tool.description,
-      parameters: zodToJsonSchema(tool.input, { $refStrategy: "none" }),
+      parameters:
+        tool.parameters ??
+        zodToJsonSchema(tool.input, { $refStrategy: "none" }),
     }))
   }
 

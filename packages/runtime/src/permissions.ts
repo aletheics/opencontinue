@@ -104,6 +104,7 @@ export function permissionActionForTool(name: string): string {
 /** Aliases checked against rules, so legacy and OpenCode names both work. */
 export function permissionActionAliases(name: string): string[] {
   const primary = permissionActionForTool(name)
+  if (name.startsWith("mcp__")) return ["mcp", name]
   if (primary === "edit") return ["edit", "write"]
   if (name === "patch") return ["patch", "edit"]
   if (name === "bash") return ["bash", "shell"]
@@ -124,6 +125,10 @@ export function permissionResources(name: string, input: unknown): string[] {
     typeof value[key] === "string" ? (value[key] as string) : undefined
   if (name === "patch") return patchResources(text("patch"))
   if (name === "subagent") return [text("agent") ?? "default"]
+  if (name.startsWith("mcp__")) {
+    const [, server, ...rest] = name.split("__")
+    return [`${server}:${rest.join("__")}`]
+  }
   const resource =
     name === "bash" || name === "shell"
       ? text("command")
