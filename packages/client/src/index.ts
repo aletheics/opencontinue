@@ -10,6 +10,7 @@ import {
   type SessionEvent,
   type SessionSnapshot,
   type SessionSummary,
+  type SkillsResponse,
   type StopTaskResponse,
   type WorkspaceFilesResponse,
 } from "@opencontinue/protocol"
@@ -108,6 +109,8 @@ export interface OpenContinueClient {
   ): Promise<void>
   /** List selectable agents, when the transport exposes them. */
   listAgents?(): Promise<AgentsResponse>
+  /** List discovered skills, when the transport exposes them. */
+  listSkills?(): Promise<SkillsResponse>
   /** Select an agent for a session. */
   setAgent?(sessionId: string, agent: string): Promise<void>
   /** Select a model reference for a session. */
@@ -225,6 +228,10 @@ export class HttpSessionClient implements OpenContinueClient {
 
   async listAgents(): Promise<AgentsResponse> {
     return this.request("/v1/agents")
+  }
+
+  async listSkills(): Promise<SkillsResponse> {
+    return this.request("/v1/skills")
   }
 
   async setAgent(sessionId: string, agent: string): Promise<void> {

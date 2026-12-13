@@ -12,14 +12,17 @@ import type {
   SessionEvent,
   SessionSnapshot,
   SessionSummary,
+  SkillsResponse,
 } from "@opencontinue/protocol"
 import type { ChatProvider, ReasoningEffort } from "@opencontinue/providers"
 import {
   BackgroundTaskManager,
   compactSession as compactStoreSession,
   composeSystemPrompt,
+  createSkillTool,
   DEFAULT_SYSTEM_PROMPT,
   defaultAgent,
+  discoverSkills,
   listAgents,
   loadProjectConfig,
   mergeAgents,
@@ -27,10 +30,12 @@ import {
   resolveAgent,
   runAgent,
   runDirectShell,
+  skillsPrompt,
   toPermissionRule,
   type AgentDefinition,
   type PermissionMode,
   type PermissionPolicy,
+  type SkillDefinition,
 } from "@opencontinue/runtime"
 import { listWorkspaceFiles, ToolRegistry } from "@opencontinue/tools"
 
@@ -62,6 +67,7 @@ export class LocalSessionClient implements OpenContinueClient {
   private readonly subscriptions = new Set<() => void>()
   private readonly activeRuns = new Map<string, AbortController>()
   private readonly agents: AgentDefinition[]
+  private readonly skills: SkillDefinition[]
   private readonly defaultAgentId: string
   private readonly defaultModel: string | undefined
   private closed = false
@@ -77,10 +83,17 @@ export class LocalSessionClient implements OpenContinueClient {
     this.agents = mergeAgents(project.agents)
     this.defaultAgentId = defaultAgent(this.agents, project.agent).id
     this.defaultModel = project.model
+    this.skills = discoverSkills(options.workspace)
+    if (this.skills.length > 0 && !this.tools.get("skill")) {
+      this.tools.add(createSkillTool(this.skills))
+    }
     const base = options.systemPrompt ?? DEFAULT_SYSTEM_PROMPT
-    this.systemPrompt = project.instructions
-      ? `${base}\n\n${project.instructions}`
-      : base
+    this.systemPrompt = [
+      project.instructions ? `${base}\n\n${project.instructions}` : base,
+      skillsPrompt(this.skills),
+    ]
+      .filter(Boolean)
+      .join("\n\n")
     this.permissions = new PermissionBroker(
       options.store,
       options.permissionMode ?? project.permissionMode ?? "confirm",
@@ -108,6 +121,18 @@ export class LocalSessionClient implements OpenContinueClient {
     return {
       agents: listAgents(this.agents, this.defaultAgentId),
       default: this.defaultAgentId,
+    }
+  }
+
+  async listSkills(): Promise<SkillsResponse> {
+    return {
+      skills: this.skills.map((skill) => ({
+        id: skill.id,
+        name: skill.name,
+        description: skill.description,
+        file: skill.file,
+        files: skill.files,
+      })),
     }
   }
 

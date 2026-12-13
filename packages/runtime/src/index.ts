@@ -40,6 +40,12 @@ export {
   type PermissionPolicy,
 } from "./permissions.js"
 export {
+  createSkillTool,
+  discoverSkills,
+  skillsPrompt,
+  type SkillDefinition,
+} from "./skills.js"
+export {
   loadProjectConfig,
   parseFrontmatter,
   type AgentConfig,

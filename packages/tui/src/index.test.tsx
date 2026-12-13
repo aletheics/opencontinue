@@ -1465,6 +1465,34 @@ describe("TUI", () => {
     }
   }, 20000)
 
+  it("lists skills with /skills", async () => {
+    await mkdir(path.join(home, ".opencontinue", "skills", "checks"), {
+      recursive: true,
+    })
+    await writeFile(
+      path.join(home, ".opencontinue", "skills", "checks", "SKILL.md"),
+      "---\nname: checks\ndescription: Use when running checks.\n---\n\nRun checks.",
+    )
+    const { server, url } = await fakeProvider()
+    saveProviderConfig({ provider: "openai", baseUrl: url, model: "gpt-6.2" })
+    saveAuthConfig({ keys: { openai: "test" } })
+
+    const { stdin, lastFrame, frames, unmount } = render(<App options={{}} />)
+    try {
+      await ready(lastFrame)
+      stdin.write("/skills")
+      await vi.waitFor(() => expect(lastFrame()).toContain("› /skills"))
+      stdin.write("\r")
+      await vi.waitFor(
+        () => expect(output(frames)).toContain("checks — Use when running checks."),
+        { timeout: 5000 },
+      )
+    } finally {
+      unmount()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }, 20000)
+
   it("compacts the conversation with /compact", async () => {
     const { server, url } = await fakeProvider()
     saveProviderConfig({ provider: "openai", baseUrl: url, model: "gpt-6.2" })

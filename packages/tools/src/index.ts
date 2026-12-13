@@ -839,6 +839,11 @@ export class ToolRegistry {
     for (const tool of tools) this.tools.set(tool.name, tool)
   }
 
+  /** Register or replace a tool by name. */
+  add(tool: Tool): void {
+    this.tools.set(tool.name, tool)
+  }
+
   list(): Tool[] {
     return [...this.tools.values()]
   }

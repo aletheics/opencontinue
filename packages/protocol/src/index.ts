@@ -265,6 +265,20 @@ export const AgentsResponse = z.object({
 })
 export type AgentsResponse = z.infer<typeof AgentsResponse>
 
+export const SkillSummary = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  file: z.string(),
+  files: z.array(z.string()),
+})
+export type SkillSummary = z.infer<typeof SkillSummary>
+
+export const SkillsResponse = z.object({
+  skills: z.array(SkillSummary),
+})
+export type SkillsResponse = z.infer<typeof SkillsResponse>
+
 export const RunShellRequest = z.object({
   command: z.string().min(1),
 })

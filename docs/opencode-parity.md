@@ -70,7 +70,7 @@ Legend: **done**, **partial**, **planned**, **out**.
 | websearch | planned | provider-backed search |
 | question | planned | structured user questions |
 | subagent | planned | child sessions, background report |
-| skill | planned | skill discovery and activation |
+| skill | done | discovers `SKILL.md` and loads instructions on demand |
 | wait / cancel | planned | background job control |
 | session search / meta | out for now | later |
 
@@ -120,8 +120,8 @@ Legend: **done**, **partial**, **planned**, **out**.
   fullscreen, checkpoints/rewind, stash, usage.
 - **planned** agent picker and status; model picker reads the catalog;
   permission dialog with once/always/reject; todo/context sidebar; session
-  list actions (rename/delete/archive/fork); compaction and undo commands;
-  `/export`; theme selection; configurable keybinds.
+  list actions (rename/delete/archive/fork); undo command; `/export`; theme
+  selection; configurable keybinds.
 
 ### 3.8 CLI
 
@@ -183,7 +183,8 @@ Each item is one commit-sized slice with tests.
 ### P4 — extensibility
 
 12. **MCP client** (stdio first) and namespaced tools.
-13. **Skills** discovery and activation.
+13. **Skills** discovery and activation (done: workspace and global files;
+    config/URL sources later).
 14. **Subagent** tool with child sessions.
 15. **Commands** from config/markdown with `$ARGUMENTS`.
 16. **Plugin hooks** (local packages only).

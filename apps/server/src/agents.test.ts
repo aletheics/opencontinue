@@ -199,6 +199,51 @@ describe("agent API", () => {
     }
   })
 
+  it("lists discovered skills", async () => {
+    const store = new MemorySessionStore()
+    const tasks = new BackgroundTaskManager(store)
+    const app = createApp(
+      store,
+      new EchoProvider(),
+      "",
+      new ToolRegistry(),
+      new PermissionBroker(store, "confirm"),
+      process.cwd(),
+      tasks,
+      { effort: "auto" },
+      { token: "test-token" },
+      {
+        skills: [
+          {
+            id: "checks",
+            name: "checks",
+            description: "Use when running checks.",
+            body: "Run checks.",
+            file: ".opencontinue/skills/checks/SKILL.md",
+            files: ["SKILL.md"],
+          },
+        ],
+      },
+    )
+    try {
+      const response = await app.request("/v1/skills", { headers })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({
+        skills: [
+          {
+            id: "checks",
+            name: "checks",
+            description: "Use when running checks.",
+            file: ".opencontinue/skills/checks/SKILL.md",
+            files: ["SKILL.md"],
+          },
+        ],
+      })
+    } finally {
+      tasks.close()
+    }
+  })
+
   it("compacts a completed session", async () => {
     const { app, store, tasks } = setup()
     try {

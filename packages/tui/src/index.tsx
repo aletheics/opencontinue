@@ -1249,6 +1249,33 @@ export function App({ options }: { options: TuiOptions }) {
           )
         return true
       }
+      case "/skills": {
+        const client = clientRef.current
+        if (!client?.listSkills) {
+          appendSystem("Skill discovery is not available in this transport.")
+          return true
+        }
+        void client
+          .listSkills()
+          .then((result) =>
+            appendSystem(
+              result.skills.length === 0
+                ? "No skills found in .opencontinue/skills, .continue/skills, or .claude/skills."
+                : result.skills
+                    .map(
+                      (skill) =>
+                        `${skill.name} — ${skill.description}\n  ${skill.file}`,
+                    )
+                    .join("\n"),
+            ),
+          )
+          .catch((error) =>
+            appendSystem(
+              `Could not list skills: ${error instanceof Error ? error.message : String(error)}`,
+            ),
+          )
+        return true
+      }
       case "/agents": {
         const client = clientRef.current
         if (!client?.listAgents) {

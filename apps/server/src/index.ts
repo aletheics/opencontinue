@@ -22,6 +22,7 @@ import {
   UpdateSessionRequest,
   type ReasoningEffort,
   type SessionEvent,
+  type SkillsResponse,
 } from "@opencontinue/protocol"
 import {
   loadAuthConfig,
@@ -36,8 +37,10 @@ import {
   BackgroundTaskManager,
   compactSession,
   composeSystemPrompt,
+  createSkillTool,
   DEFAULT_SYSTEM_PROMPT,
   defaultAgent,
+  discoverSkills,
   listAgents,
   loadProjectConfig,
   mergeAgents,
@@ -45,10 +48,12 @@ import {
   resolveAgent,
   runAgent,
   runDirectShell,
+  skillsPrompt,
   toPermissionRule,
   type AgentDefinition,
   type PermissionMode,
   type ProjectConfig,
+  type SkillDefinition,
 } from "@opencontinue/runtime"
 import { listWorkspaceFiles, ToolRegistry } from "@opencontinue/tools"
 
@@ -106,6 +111,7 @@ export type AppExtras = {
   project?: ProjectConfig
   /** Resolves the provider for a `provider/model` reference. */
   providerFor?: (model?: string) => ChatProvider
+  skills?: readonly SkillDefinition[]
 }
 
 export function createApp(
@@ -172,6 +178,18 @@ export function createApp(
       agents: listAgents(agents, defaultAgentId),
       default: defaultAgentId,
     } satisfies AgentsResponse),
+  )
+
+  app.get("/v1/skills", (c) =>
+    c.json({
+      skills: (extras.skills ?? []).map((skill) => ({
+        id: skill.id,
+        name: skill.name,
+        description: skill.description,
+        file: skill.file,
+        files: skill.files,
+      })),
+    } satisfies SkillsResponse),
   )
 
   app.post("/v1/reasoning", async (c) => {
@@ -607,10 +625,19 @@ export function startServer(options: StartServerOptions = {}): RunningServer {
       : modelRefOf(settings.provider, selection.provider.model))
   const baseSystemPrompt =
     options.systemPrompt ?? process.env.OPENCONTINUE_SYSTEM_PROMPT ?? DEFAULT_SYSTEM_PROMPT
-  const systemPrompt = project.instructions
-    ? `${baseSystemPrompt}\n\n${project.instructions}`
-    : baseSystemPrompt
+  const skills = discoverSkills(workspace)
+  const systemPrompt = [
+    project.instructions
+      ? `${baseSystemPrompt}\n\n${project.instructions}`
+      : baseSystemPrompt,
+    skillsPrompt(skills),
+  ]
+    .filter(Boolean)
+    .join("\n\n")
   const tools = options.tools ?? new ToolRegistry()
+  if (skills.length > 0 && !tools.get("skill")) {
+    tools.add(createSkillTool(skills))
+  }
   const permissionMode =
     options.permissionMode ??
     settings.permissionMode ??
@@ -660,6 +687,7 @@ export function startServer(options: StartServerOptions = {}): RunningServer {
       ...(defaultModel === undefined ? {} : { defaultModel }),
       project,
       providerFor,
+      skills,
     },
   )
   const port = options.port ?? Number(process.env.OPENCONTINUE_PORT ?? 8787)
