@@ -11,6 +11,7 @@ import { ToolRegistry, type PermissionGate } from "@opencontinue/tools"
 import { DEFAULT_SYSTEM_PROMPT, runAgent } from "./agent.js"
 import { builtinAgents } from "./agents.js"
 import { PermissionBroker } from "./permissions.js"
+import { QuestionBroker } from "./questions.js"
 
 const allowAll: PermissionGate = {
   async authorize() {
@@ -502,6 +503,68 @@ describe("runAgent", () => {
     })
     expect(types).not.toContain("tool.completed")
     await expect(readFile(path.join(workspace, "marker.txt"), "utf8")).rejects.toThrow()
+  })
+
+  it("asks the user a structured question through the broker", async () => {
+    const workspace = await makeWorkspace()
+    const store = new MemorySessionStore()
+    const session = store.create()
+    store.append(session.id, { type: "message.user", text: "set it up" })
+
+    let step = 0
+    const provider: ChatProvider = {
+      id: "fake",
+      model: "fake",
+      async *streamChat() {
+        step++
+        if (step === 1) {
+          yield {
+            type: "tool_call",
+            call: {
+              id: "call_q",
+              name: "question",
+              arguments: JSON.stringify({
+                questions: [
+                  {
+                    question: "Which package manager?",
+                    options: [{ label: "npm" }, { label: "pnpm" }],
+                  },
+                ],
+              }),
+            },
+          }
+          return
+        }
+        yield { type: "text", text: "using pnpm" }
+      },
+    }
+
+    const questions = new QuestionBroker(store)
+    store.subscribe(session.id, (event) => {
+      if (event.type === "question.requested") {
+        questions.resolve(event.requestId, { answers: ["pnpm"] }, session.id)
+      }
+    })
+
+    await runAgent({
+      store,
+      sessionId: session.id,
+      provider,
+      tools: new ToolRegistry(),
+      permissions: allowAll,
+      workspace,
+      questions,
+    })
+
+    expect(
+      store
+        .events(session.id)
+        .find((event) => event.type === "tool.completed"),
+    ).toMatchObject({ output: expect.stringContaining("A: pnpm") })
+    expect(store.snapshot(session.id)?.messages.at(-1)).toEqual({
+      role: "assistant",
+      text: "using pnpm",
+    })
   })
 
   it("runs a subagent in a child session and returns its answer", async () => {

@@ -67,6 +67,28 @@ export const AgentSummary = z.object({
 })
 export type AgentSummary = z.infer<typeof AgentSummary>
 
+/** One selectable answer in a structured question. */
+export const QuestionOption = z.object({
+  label: z.string().min(1),
+  description: z.string().optional(),
+})
+export type QuestionOption = z.infer<typeof QuestionOption>
+
+export const QuestionPrompt = z.object({
+  question: z.string().min(1),
+  header: z.string().optional(),
+  options: z.array(QuestionOption).optional(),
+  /** Allow more than one option to be selected. */
+  multiple: z.boolean().optional(),
+})
+export type QuestionPrompt = z.infer<typeof QuestionPrompt>
+
+export const AnswerQuestionsRequest = z.object({
+  answers: z.array(z.string()).optional(),
+  cancelled: z.boolean().optional(),
+})
+export type AnswerQuestionsRequest = z.infer<typeof AnswerQuestionsRequest>
+
 const eventBase = {
   sessionId: SessionId,
   seq: EventSeq,
@@ -242,6 +264,19 @@ export const SessionEvent = z.discriminatedUnion("type", [
     reply: z.enum(["once", "always", "reject"]).optional(),
     /** Feedback the user attached to a rejection. */
     message: z.string().optional(),
+  }),
+  z.object({
+    ...eventBase,
+    type: z.literal("question.requested"),
+    requestId: z.string(),
+    questions: z.array(QuestionPrompt),
+  }),
+  z.object({
+    ...eventBase,
+    type: z.literal("question.resolved"),
+    requestId: z.string(),
+    answers: z.array(z.string()),
+    cancelled: z.boolean().optional(),
   }),
 ])
 export type SessionEvent = z.infer<typeof SessionEvent>

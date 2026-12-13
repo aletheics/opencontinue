@@ -9,6 +9,7 @@ import {
 } from "@opencontinue/core"
 import {
   AgentsResponse,
+  AnswerQuestionsRequest,
   CompactSessionResponse,
   CreateSessionRequest,
   ForkSessionRequest,
@@ -48,6 +49,7 @@ import {
   loadProjectConfig,
   mergeAgents,
   PermissionBroker,
+  QuestionBroker,
   resolveAgent,
   runAgent,
   runDirectShell,
@@ -116,6 +118,7 @@ export type AppExtras = {
   /** Resolves the provider for a `provider/model` reference. */
   providerFor?: (model?: string) => ChatProvider
   skills?: readonly SkillDefinition[]
+  questions?: QuestionBroker
 }
 
 export function createApp(
@@ -441,6 +444,7 @@ export function createApp(
       reasoningEffort: reasoning.effort,
       signal: controller.signal,
       backgroundTasks,
+      ...(extras.questions === undefined ? {} : { questions: extras.questions }),
     }).finally(() => {
       if (activeRuns.get(sessionId) === controller) activeRuns.delete(sessionId)
     })
@@ -601,6 +605,29 @@ export function createApp(
     return c.json({ ok: true })
   })
 
+  app.post("/v1/sessions/:id/questions/:requestId", async (c) => {
+    const sessionId = c.req.param("id")
+    if (!store.get(sessionId)) return c.json({ error: "session not found" }, 404)
+    const body = await c.req.json().catch(() => ({}))
+    const parsed = AnswerQuestionsRequest.safeParse(body)
+    if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400)
+    if (!extras.questions) {
+      return c.json({ error: "questions are not enabled" }, 501)
+    }
+    const resolved = extras.questions.resolve(
+      c.req.param("requestId"),
+      {
+        answers: parsed.data.answers ?? [],
+        ...(parsed.data.cancelled === undefined
+          ? {}
+          : { cancelled: parsed.data.cancelled }),
+      },
+      sessionId,
+    )
+    if (!resolved) return c.json({ error: "question request not found" }, 404)
+    return c.json({ ok: true })
+  })
+
   app.get("/v1/sessions/:id/events", async (c) => {
     const sessionId = c.req.param("id")
     if (!store.get(sessionId)) return c.json({ error: "session not found" }, 404)
@@ -731,6 +758,7 @@ export function startServer(options: StartServerOptions = {}): RunningServer {
   )
   const backgroundTasks =
     options.backgroundTasks ?? new BackgroundTaskManager(store)
+  const questions = new QuestionBroker(store)
   const reasoning = {
     effort: options.reasoningEffort ?? settings.reasoningEffort ?? "auto",
   }
@@ -752,6 +780,7 @@ export function startServer(options: StartServerOptions = {}): RunningServer {
       project,
       providerFor,
       skills,
+      questions,
     },
   )
   const port = options.port ?? Number(process.env.OPENCONTINUE_PORT ?? 8787)

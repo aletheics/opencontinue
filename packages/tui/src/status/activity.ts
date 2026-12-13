@@ -72,6 +72,8 @@ export function toolActivityLabel(
       return "Running subagent"
     case "skill":
       return "Loading skill"
+    case "question":
+      return "Asking"
     case "todo":
       return "Updating tasks"
     default:

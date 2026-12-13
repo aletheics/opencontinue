@@ -68,6 +68,27 @@ export type SubagentRunner = {
   run(request: SubagentRequest): Promise<SubagentResult>
 }
 
+export type QuestionOption = {
+  label: string
+  description?: string
+}
+
+export type QuestionPrompt = {
+  question: string
+  header?: string
+  options?: QuestionOption[]
+  multiple?: boolean
+}
+
+export type QuestionAnswer = {
+  answers: string[]
+  cancelled?: boolean
+}
+
+export type QuestionRunner = {
+  ask(questions: QuestionPrompt[]): Promise<QuestionAnswer>
+}
+
 export type ToolContext = {
   workspace: string
   sessionId: string
@@ -82,6 +103,8 @@ export type ToolContext = {
   background?: BackgroundTaskStarter
   /** Present when the runtime can run a child agent session. */
   subagent?: SubagentRunner
+  /** Present when the runtime can ask the user a structured question. */
+  question?: QuestionRunner
 }
 
 export type ToolOutput =
@@ -664,6 +687,60 @@ export const subagentTool: Tool = {
   },
 }
 
+const questionInput = z.object({
+  questions: z
+    .array(
+      z.object({
+        question: z.string().min(1).describe("The question to ask"),
+        header: z
+          .string()
+          .optional()
+          .describe("Short label shown above the question"),
+        options: z
+          .array(
+            z.object({
+              label: z.string().min(1),
+              description: z.string().optional(),
+            }),
+          )
+          .max(9)
+          .optional()
+          .describe("Selectable choices; omit for a free-text answer"),
+        multiple: z
+          .boolean()
+          .optional()
+          .describe("Allow selecting more than one option"),
+      }),
+    )
+    .min(1)
+    .max(5)
+    .describe("One or more questions to ask"),
+})
+
+export const questionTool: Tool = {
+  name: "question",
+  description:
+    "Ask the user a structured question when a requirement is ambiguous. Prefer options for decisions; omit options for free text. Use sparingly.",
+  capability: "read",
+  input: questionInput,
+  async execute(raw, context) {
+    const { questions } = questionInput.parse(raw)
+    if (!context.question) {
+      throw new Error("Questions are not available in this transport")
+    }
+    const result = await context.question.ask(questions)
+    if (result.cancelled) {
+      return "The user dismissed the question. Proceed with the best available judgment and state the assumption you made."
+    }
+    return questions
+      .map(
+        (question, index) =>
+          `Q: ${question.question}\nA: ${result.answers[index] ?? "(no answer)"}`,
+      )
+      .join("\n\n")
+  },
+}
+
 const todoStatus = z.enum(["pending", "in_progress", "completed"])
 
 const todoInput = z.object({
@@ -899,6 +976,7 @@ export class ToolRegistry {
       websearchTool,
       patchTool,
       subagentTool,
+      questionTool,
       todoTool,
     ],
   ) {

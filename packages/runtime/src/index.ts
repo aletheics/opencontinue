@@ -25,6 +25,7 @@ export {
 } from "./background.js"
 export { runDirectShell, type RunDirectShellOptions } from "./direct-shell.js"
 export { latestCompaction, projectHistory } from "./history.js"
+export { QuestionBroker } from "./questions.js"
 export {
   revertSession,
   type RevertResult,

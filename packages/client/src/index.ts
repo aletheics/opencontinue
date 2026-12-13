@@ -111,6 +111,13 @@ export interface OpenContinueClient {
     sessionId: string,
     atSeq?: number,
   ): Promise<RevertSessionResponse>
+  /** Answer a pending structured question. */
+  answerQuestion?(
+    sessionId: string,
+    requestId: string,
+    answers: string[],
+    cancelled?: boolean,
+  ): Promise<void>
   resolvePermission(
     sessionId: string,
     requestId: string,
@@ -450,6 +457,21 @@ export class HttpSessionClient implements OpenContinueClient {
       {
         method: "POST",
         body: JSON.stringify(atSeq === undefined ? {} : { atSeq }),
+      },
+    )
+  }
+
+  async answerQuestion(
+    sessionId: string,
+    requestId: string,
+    answers: string[],
+    cancelled = false,
+  ): Promise<void> {
+    await this.request(
+      `/v1/sessions/${encodeURIComponent(sessionId)}/questions/${encodeURIComponent(requestId)}`,
+      {
+        method: "POST",
+        body: JSON.stringify({ answers, cancelled }),
       },
     )
   }

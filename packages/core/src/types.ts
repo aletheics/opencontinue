@@ -1,5 +1,6 @@
 import type {
   AuthorizationReason,
+  QuestionPrompt,
   SessionEvent,
   SessionId,
   SessionSnapshot,
@@ -99,6 +100,17 @@ export type EventDraft =
       approved: boolean
       reply?: "once" | "always" | "reject"
       message?: string
+    }
+  | {
+      type: "question.requested"
+      requestId: string
+      questions: QuestionPrompt[]
+    }
+  | {
+      type: "question.resolved"
+      requestId: string
+      answers: string[]
+      cancelled?: boolean
     }
 
 export type SessionListener = (event: SessionEvent) => void

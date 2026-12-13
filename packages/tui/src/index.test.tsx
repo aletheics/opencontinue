@@ -82,6 +82,77 @@ async function fakeProvider(
   return { server, url: `http://127.0.0.1:${address.port}/v1` }
 }
 
+async function fakeQuestionProvider(): Promise<{
+  server: http.Server
+  url: string
+}> {
+  const server = http.createServer((request, response) => {
+    if (request.url === "/v1/models") {
+      response.writeHead(200, { "content-type": "application/json" })
+      response.end(JSON.stringify({ data: [{ id: "gpt-6.2" }] }))
+      return
+    }
+
+    if (request.url !== "/v1/chat/completions") {
+      response.writeHead(404)
+      response.end()
+      return
+    }
+
+    let body = ""
+    request.on("data", (chunk) => {
+      body += chunk
+    })
+    request.on("end", () => {
+      const parsed = JSON.parse(body || "{}") as {
+        messages?: Array<{ role?: string }>
+      }
+      const answered = (parsed.messages ?? []).some(
+        (message) => message.role === "tool",
+      )
+      response.writeHead(200, { "content-type": "text/event-stream" })
+      if (answered) {
+        response.write(
+          `data: ${JSON.stringify({ choices: [{ delta: { content: "using pnpm" } }] })}\n\n`,
+        )
+      } else {
+        const args = JSON.stringify({
+          questions: [
+            {
+              header: "Package manager",
+              question: "Which package manager should I use?",
+              options: [{ label: "npm" }, { label: "pnpm" }],
+            },
+          ],
+        })
+        response.write(
+          `data: ${JSON.stringify({
+            choices: [
+              {
+                delta: {
+                  tool_calls: [
+                    {
+                      index: 0,
+                      id: "call_q",
+                      function: { name: "question", arguments: args },
+                    },
+                  ],
+                },
+              },
+            ],
+          })}\n\n`,
+        )
+      }
+      response.end("data: [DONE]\n\n")
+    })
+  })
+
+  server.listen(0, "127.0.0.1")
+  await once(server, "listening")
+  const address = server.address() as AddressInfo
+  return { server, url: `http://127.0.0.1:${address.port}/v1` }
+}
+
 async function fakeBlockingProvider(): Promise<{
   server: http.Server
   url: string
@@ -1553,6 +1624,40 @@ describe("TUI", () => {
       await vi.waitFor(
         () => expect(output(frames)).toContain("checks — Use when running checks."),
         { timeout: 5000 },
+      )
+    } finally {
+      unmount()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }, 20000)
+
+  it("asks a structured question and sends the answer", async () => {
+    const { server, url } = await fakeQuestionProvider()
+    saveProviderConfig({ provider: "openai", baseUrl: url, model: "gpt-6.2" })
+    saveAuthConfig({ keys: { openai: "test" } })
+
+    const { stdin, lastFrame, frames, unmount } = render(<App options={{}} />)
+    try {
+      await ready(lastFrame)
+      stdin.write("set it up")
+      await vi.waitFor(() => expect(lastFrame()).toContain("> set it up"))
+      stdin.write("\r")
+
+      await vi.waitFor(
+        () => expect(output(frames)).toContain("Which package manager should I use?"),
+        { timeout: 5000 },
+      )
+      expect(output(frames)).toContain("1. npm")
+      expect(output(frames)).toContain("2. pnpm")
+
+      // Number keys answer a single-choice question and submit it.
+      stdin.write("2")
+      await vi.waitFor(
+        () => expect(output(frames)).toContain("using pnpm"),
+        { timeout: 5000 },
+      )
+      await vi.waitFor(() =>
+        expect(lastFrame() ?? "").toContain("Type a message…"),
       )
     } finally {
       unmount()

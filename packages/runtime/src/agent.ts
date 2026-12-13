@@ -17,9 +17,10 @@ import {
 } from "./agents.js"
 import type { BackgroundTaskManager } from "./background.js"
 import { projectHistory } from "./history.js"
+import type { QuestionBroker } from "./questions.js"
 
 export const DEFAULT_SYSTEM_PROMPT =
-  "You are OpenContinue, a concise coding assistant. Be concrete. Use the available tools when they help. For multi-step work with three or more meaningful steps, maintain a short task list with the todo tool and update it as items start and finish. Skip the todo list for simple questions. Shape the answer to the task: answer simple questions directly; explain code with the principle and a short example; use headings, tables, or a file tree for project analysis; describe bugs as symptom, cause, and fix; for code changes list the files changed, what changed, and the test result; section long reports. Do not force headings or tables onto every answer. Separate distinct ideas with blank lines and prefer short paragraphs or lists over dense blocks. Use websearch and webfetch to check public documentation, issues, or error messages when the answer depends on them; do not guess API behavior. Use bash with background:true only for processes that keep running, such as dev servers and watchers; ordinary builds and tests stay in the foreground. Answer in the user's language."
+  "You are OpenContinue, a concise coding assistant. Be concrete. Use the available tools when they help. For multi-step work with three or more meaningful steps, maintain a short task list with the todo tool and update it as items start and finish. Skip the todo list for simple questions. Shape the answer to the task: answer simple questions directly; explain code with the principle and a short example; use headings, tables, or a file tree for project analysis; describe bugs as symptom, cause, and fix; for code changes list the files changed, what changed, and the test result; section long reports. Do not force headings or tables onto every answer. Separate distinct ideas with blank lines and prefer short paragraphs or lists over dense blocks. Use websearch and webfetch to check public documentation, issues, or error messages when the answer depends on them; do not guess API behavior. When a requirement is genuinely ambiguous, ask with the question tool instead of guessing. Use bash with background:true only for processes that keep running, such as dev servers and watchers; ordinary builds and tests stay in the foreground. Answer in the user's language."
 
 const DEFAULT_MAX_STEPS = 12
 
@@ -50,6 +51,8 @@ export type RunAgentOptions = {
   blockedPaths?: readonly string[]
   /** Owns shell tasks that outlive the tool call. */
   backgroundTasks?: BackgroundTaskManager
+  /** Lets tools ask the user structured questions. */
+  questions?: QuestionBroker
 }
 
 /**
@@ -101,6 +104,7 @@ export async function runAgent(options: RunAgentOptions): Promise<void> {
               text: request.prompt,
             })
             options.permissions.linkSession?.(child.id, sessionId)
+            options.questions?.linkSession(child.id, sessionId)
 
             await runAgent({
               ...options,
@@ -236,6 +240,14 @@ export async function runAgent(options: RunAgentOptions): Promise<void> {
             blockedPaths: options.blockedPaths,
             background: options.backgroundTasks,
             ...(subagent === undefined ? {} : { subagent }),
+            ...(options.questions === undefined
+              ? {}
+              : {
+                  question: {
+                    ask: (questions: Parameters<QuestionBroker["ask"]>[1]) =>
+                      options.questions!.ask(sessionId, questions, signal),
+                  },
+                }),
           },
           permissions,
         )

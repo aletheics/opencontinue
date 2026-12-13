@@ -3,11 +3,12 @@ import { randomUUID } from "node:crypto"
 import { describe, expect, it, vi } from "vitest"
 
 import { MemorySessionStore } from "@opencontinue/core"
-import { EchoProvider } from "@opencontinue/providers"
+import { EchoProvider, type ChatProvider } from "@opencontinue/providers"
 import {
   BackgroundTaskManager,
   mergeAgents,
   PermissionBroker,
+  QuestionBroker,
 } from "@opencontinue/runtime"
 import { ToolRegistry, writeTool } from "@opencontinue/tools"
 
@@ -276,6 +277,101 @@ describe("agent API", () => {
       const response = await app.request("/v1/models", { headers })
       expect(response.status).toBe(200)
       expect(await response.json()).toEqual({ models: ["echo"] })
+    } finally {
+      tasks.close()
+    }
+  })
+
+  it("answers a structured question through the HTTP route", async () => {
+    const store = new MemorySessionStore()
+    const tasks = new BackgroundTaskManager(store)
+    const questions = new QuestionBroker(store)
+    let step = 0
+    const provider: ChatProvider = {
+      id: "fake",
+      model: "fake",
+      async *streamChat() {
+        step++
+        if (step === 1) {
+          yield {
+            type: "tool_call",
+            call: {
+              id: "call_q",
+              name: "question",
+              arguments: JSON.stringify({
+                questions: [
+                  {
+                    question: "Which package manager?",
+                    options: [{ label: "npm" }, { label: "pnpm" }],
+                  },
+                ],
+              }),
+            },
+          }
+          return
+        }
+        yield { type: "text", text: "using pnpm" }
+      },
+    }
+    const app = createApp(
+      store,
+      provider,
+      "",
+      new ToolRegistry(),
+      new PermissionBroker(store, "auto"),
+      process.cwd(),
+      tasks,
+      { effort: "auto" },
+      { token: "test-token" },
+      { questions },
+    )
+
+    try {
+      const created = await app.request("/v1/sessions", {
+        method: "POST",
+        headers,
+        body: "{}",
+      })
+      const session = (await created.json()) as { id: string }
+      await app.request(`/v1/sessions/${session.id}/messages`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ text: "set it up" }),
+      })
+
+      let requestId = ""
+      await vi.waitFor(() => {
+        const request = store
+          .events(session.id)
+          .find((event) => event.type === "question.requested")
+        if (request?.type !== "question.requested") throw new Error("pending")
+        requestId = request.requestId
+      })
+
+      const answered = await app.request(
+        `/v1/sessions/${session.id}/questions/${requestId}`,
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ answers: ["pnpm"] }),
+        },
+      )
+      expect(answered.status).toBe(200)
+
+      await vi.waitFor(
+        () =>
+          expect(
+            store
+              .events(session.id)
+              .some((event) => event.type === "run.completed"),
+          ).toBe(true),
+        { timeout: 5_000 },
+      )
+      expect(
+        store
+          .events(session.id)
+          .find((event) => event.type === "tool.completed"),
+      ).toMatchObject({ output: expect.stringContaining("A: pnpm") })
     } finally {
       tasks.close()
     }

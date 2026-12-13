@@ -162,6 +162,21 @@ export function buildEvent(
         ...(draft.reply === undefined ? {} : { reply: draft.reply }),
         ...(draft.message === undefined ? {} : { message: draft.message }),
       }
+    case "question.requested":
+      return {
+        ...base,
+        type: draft.type,
+        requestId: draft.requestId,
+        questions: draft.questions,
+      }
+    case "question.resolved":
+      return {
+        ...base,
+        type: draft.type,
+        requestId: draft.requestId,
+        answers: draft.answers,
+        ...(draft.cancelled === undefined ? {} : { cancelled: draft.cancelled }),
+      }
   }
 }
 
@@ -306,6 +321,19 @@ export function draftOf(event: SessionEvent): EventDraft | null {
         approved: event.approved,
         ...(event.reply === undefined ? {} : { reply: event.reply }),
         ...(event.message === undefined ? {} : { message: event.message }),
+      }
+    case "question.requested":
+      return {
+        type: event.type,
+        requestId: event.requestId,
+        questions: event.questions,
+      }
+    case "question.resolved":
+      return {
+        type: event.type,
+        requestId: event.requestId,
+        answers: event.answers,
+        ...(event.cancelled === undefined ? {} : { cancelled: event.cancelled }),
       }
   }
 }

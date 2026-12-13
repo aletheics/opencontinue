@@ -81,6 +81,14 @@ class ConversationClient {
       this.onDelta(`[tool failed] ${event.error}\n`)
       return
     }
+    if (event.type === "question.requested") {
+      const first = event.questions[0]?.question ?? "question"
+      this.onDelta(`\n[question skipped] ${first}\n`)
+      void this.client
+        .answerQuestion?.(this.sessionId, event.requestId, [], true)
+        .catch(() => {})
+      return
+    }
     if (event.type === "permission.requested") {
       void this.answerPermission(event)
       return

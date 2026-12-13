@@ -71,7 +71,7 @@ Legend: **done**, **partial**, **planned**, **out**.
 | patch | done | multi-file add/update/rename/delete via unified diff |
 | webfetch | done | http(s), redirects, readable text, timeout, rule-gated |
 | websearch | done | DuckDuckGo HTML search, rule-gated |
-| question | planned | structured user questions |
+| question | done | options or free text; TUI form; headless skip |
 | subagent | done | blocking child session; parent-linked permissions; depth 1 |
 | skill | done | discovers `SKILL.md` and loads instructions on demand |
 | wait / cancel | planned | background job control |
@@ -153,8 +153,8 @@ Legend: **done**, **partial**, **planned**, **out**.
 - **done** `PATCH /v1/sessions/:id` (title, archived), `DELETE
   /v1/sessions/:id`, and `?archived=1` listing.
 - **done** `POST /v1/sessions/:id/compact`,
-  `POST /v1/sessions/:id/revert`, `GET /v1/sessions/:id/export`, `POST
-  /v1/sessions/import`, `GET /v1/models`.
+  `POST /v1/sessions/:id/revert`, `POST /v1/sessions/:id/questions/:requestId`,
+  `GET /v1/sessions/:id/export`, `POST /v1/sessions/import`, `GET /v1/models`.
 - **planned** stats, config reload.
 
 ## 4. Delivery order
@@ -172,7 +172,7 @@ Each item is one commit-sized slice with tests.
 
 ### P1 — core tools and runtime
 
-4. **Tool improvements.** `question` (patch, webfetch, and websearch done).
+4. **Tool improvements.** (patch, webfetch, websearch, and question done).
 5. **Step limits and retry.** Configurable `steps`, retry classification,
    `session.retry` events.
 6. **Compaction.** Manual `/compact` and summary message (auto threshold

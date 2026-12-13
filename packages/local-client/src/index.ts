@@ -30,6 +30,7 @@ import {
   loadProjectConfig,
   mergeAgents,
   PermissionBroker,
+  QuestionBroker,
   resolveAgent,
   revertSession as revertStoreSession,
   runAgent,
@@ -72,6 +73,7 @@ export class LocalSessionClient implements OpenContinueClient {
   private readonly activeRuns = new Map<string, AbortController>()
   private readonly agents: AgentDefinition[]
   private readonly skills: SkillDefinition[]
+  private readonly questions: QuestionBroker
   private readonly defaultAgentId: string
   private readonly defaultModel: string | undefined
   private closed = false
@@ -119,6 +121,25 @@ export class LocalSessionClient implements OpenContinueClient {
       },
     )
     this.backgroundTasks = new BackgroundTaskManager(options.store)
+    this.questions = new QuestionBroker(options.store)
+  }
+
+  async answerQuestion(
+    sessionId: string,
+    requestId: string,
+    answers: string[],
+    cancelled = false,
+  ): Promise<void> {
+    if (!this.store.get(sessionId)) throw new ClientHttpError(404, "session not found")
+    if (
+      !this.questions.resolve(
+        requestId,
+        { answers, ...(cancelled ? { cancelled: true } : {}) },
+        sessionId,
+      )
+    ) {
+      throw new ClientHttpError(404, "question request not found")
+    }
   }
 
   async listAgents(): Promise<AgentsResponse> {
@@ -330,6 +351,7 @@ export class LocalSessionClient implements OpenContinueClient {
       reasoningEffort: this.reasoningEffort,
       signal: controller.signal,
       backgroundTasks: this.backgroundTasks,
+      questions: this.questions,
     }).finally(() => {
       if (this.activeRuns.get(sessionId) === controller) this.activeRuns.delete(sessionId)
     })

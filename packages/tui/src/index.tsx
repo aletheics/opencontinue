@@ -26,6 +26,7 @@ import {
   type ProviderPreset,
 } from "@opencontinue/providers"
 import type {
+  QuestionPrompt,
   ReasoningEffort,
   SessionEvent,
   SessionSummary,
@@ -62,6 +63,7 @@ import { Picker } from "./components/Picker.js"
 import { PermissionPrompt } from "./components/PermissionPrompt.js"
 import { Prompt } from "./components/Prompt.js"
 import { SlashMenu } from "./components/SlashMenu.js"
+import { QuestionForm } from "./components/QuestionForm.js"
 import { SpinnerLine } from "./components/SpinnerLine.js"
 import { TodoPanel } from "./components/TodoPanel.js"
 import { Transcript, TranscriptItem } from "./components/Transcript.js"
@@ -303,6 +305,70 @@ export function App({ options }: { options: TuiOptions }) {
     getSessionId: () => sessionRef.current,
     getWorkspace: () => workspace,
   })
+
+  type QuestionState = {
+    requestId: string
+    questions: QuestionPrompt[]
+    index: number
+    answers: string[]
+    optionIndex: number
+    selected: number[]
+    text: string
+  }
+  const [question, setQuestion] = useState<QuestionState | null>(null)
+
+  const answerPendingQuestion = (answers: string[], cancelled = false): void => {
+    const current = question
+    if (!current) return
+    setQuestion(null)
+    const client = clientRef.current
+    const sessionId = sessionRef.current
+    if (client?.answerQuestion && sessionId) {
+      void client
+        .answerQuestion(sessionId, current.requestId, answers, cancelled)
+        .catch(() => {})
+    }
+  }
+
+  const completeQuestion = (answer: string): void => {
+    const current = question
+    if (!current) return
+    const answers = [...current.answers, answer]
+    if (current.index + 1 < current.questions.length) {
+      setQuestion({
+        ...current,
+        index: current.index + 1,
+        answers,
+        optionIndex: 0,
+        selected: [],
+        text: "",
+      })
+      return
+    }
+    answerPendingQuestion(answers)
+  }
+
+  const submitQuestionText = (value: string): void => {
+    const text = value.trim()
+    if (!text) return
+    completeQuestion(text)
+  }
+
+  const confirmQuestionOption = (): void => {
+    const current = question
+    if (!current) return
+    const prompt = current.questions[current.index]
+    const options = prompt?.options ?? []
+    if (options.length === 0) return
+    if (prompt?.multiple) {
+      const labels = current.selected
+        .map((index) => options[index]?.label)
+        .filter((label): label is string => Boolean(label))
+      completeQuestion(labels.length > 0 ? labels.join(", ") : "(none)")
+      return
+    }
+    completeQuestion(options[current.optionIndex]?.label ?? "(no answer)")
+  }
 
   useEffect(() => {
     if (!busy) return
@@ -753,6 +819,7 @@ export function App({ options }: { options: TuiOptions }) {
     setTranscriptScroll(0)
     setTranscriptMode(false)
     setBusy(false)
+    setQuestion(null)
     applyTasks(() => [])
     taskAttachAtRef.current = new Date().toISOString()
     if (restoreNotice) {
@@ -788,6 +855,24 @@ export function App({ options }: { options: TuiOptions }) {
         }
       }
 
+      if (event.type === "question.requested") {
+        setQuestion({
+          requestId: event.requestId,
+          questions: event.questions,
+          index: 0,
+          answers: [],
+          optionIndex: 0,
+          selected: [],
+          text: "",
+        })
+        return
+      }
+      if (event.type === "question.resolved") {
+        setQuestion((current) =>
+          current?.requestId === event.requestId ? null : current,
+        )
+        return
+      }
       if (event.type === "permission.requested") {
         handlePermissionRequest(event)
         return
@@ -1858,6 +1943,64 @@ export function App({ options }: { options: TuiOptions }) {
       return
     }
 
+    if (question) {
+      const prompt = question.questions[question.index]
+      const options = prompt?.options ?? []
+      if (key.escape) {
+        answerPendingQuestion([], true)
+        return
+      }
+      if (options.length === 0) {
+        // The text input owns typing and Enter for a free-text answer.
+        return
+      }
+      if (key.upArrow) {
+        setQuestion({
+          ...question,
+          optionIndex: Math.max(0, question.optionIndex - 1),
+        })
+        return
+      }
+      if (key.downArrow) {
+        setQuestion({
+          ...question,
+          optionIndex: Math.min(options.length - 1, question.optionIndex + 1),
+        })
+        return
+      }
+      const numeric = Number(character)
+      if (Number.isInteger(numeric) && numeric >= 1 && numeric <= options.length) {
+        const index = numeric - 1
+        if (prompt?.multiple) {
+          setQuestion({
+            ...question,
+            optionIndex: index,
+            selected: question.selected.includes(index)
+              ? question.selected.filter((item) => item !== index)
+              : [...question.selected, index],
+          })
+        } else {
+          completeQuestion(options[index]?.label ?? "(no answer)")
+        }
+        return
+      }
+      if (character === " " && prompt?.multiple) {
+        const index = question.optionIndex
+        setQuestion({
+          ...question,
+          selected: question.selected.includes(index)
+            ? question.selected.filter((item) => item !== index)
+            : [...question.selected, index],
+        })
+        return
+      }
+      if (key.return) {
+        confirmQuestionOption()
+        return
+      }
+      return
+    }
+
     if (key.ctrl && character === "s") {
       if (screen === "chat" && !permission && !historySearch) stashDraft()
       return
@@ -2730,7 +2873,7 @@ export function App({ options }: { options: TuiOptions }) {
 
           {screen === "chat" ? (
             <>
-              {busy && !permission ? (
+              {busy && !permission && !question ? (
                 <SpinnerLine
                   label={activity}
                   state={progress}
@@ -2767,6 +2910,21 @@ export function App({ options }: { options: TuiOptions }) {
 
               {permission ? (
                 <PermissionPrompt columns={columns} permission={permission} />
+              ) : question ? (
+                <QuestionForm
+                  columns={columns}
+                  questions={question.questions}
+                  index={question.index}
+                  optionIndex={question.optionIndex}
+                  selected={question.selected}
+                  text={question.text}
+                  onText={(value) =>
+                    setQuestion((current) =>
+                      current === null ? current : { ...current, text: value },
+                    )
+                  }
+                  onSubmitText={submitQuestionText}
+                />
               ) : (
                 <>
                   <Box

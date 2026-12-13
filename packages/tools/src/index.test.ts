@@ -324,6 +324,7 @@ describe("tools", () => {
       "websearch",
       "patch",
       "subagent",
+      "question",
       "todo",
     ])
   })
