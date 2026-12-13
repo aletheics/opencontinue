@@ -8,8 +8,10 @@ import { z } from "zod"
 import { zodToJsonSchema } from "zod-to-json-schema"
 
 import { decodeOutput, killProcessTree, resolveShell } from "./shell.js"
+import { webfetchTool } from "./webfetch.js"
 
 export * from "./files.js"
+export { htmlToText, webfetchTool } from "./webfetch.js"
 export {
   decodeOutput,
   killProcessTree,
@@ -683,6 +685,7 @@ export class ToolRegistry {
       globTool,
       grepTool,
       bashTool,
+      webfetchTool,
       todoTool,
     ],
   ) {

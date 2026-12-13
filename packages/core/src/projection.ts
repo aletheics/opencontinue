@@ -41,6 +41,7 @@ export function summarize(session: SessionRecord): SessionSummary {
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
     lastSeq: last?.seq ?? -1,
+    ...(session.archived === true ? { archived: true } : {}),
   }
 }
 

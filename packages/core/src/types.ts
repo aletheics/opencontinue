@@ -11,6 +11,7 @@ export type SessionRecord = {
   title: string
   createdAt: string
   updatedAt: string
+  archived?: boolean
   events: SessionEvent[]
 }
 
@@ -95,12 +96,17 @@ export type SessionExport = {
 
 export interface SessionStore {
   create(title?: string): SessionRecord
-  list(): SessionSummary[]
+  /** Hidden sessions are excluded unless `includeArchived` is set. */
+  list(options?: { includeArchived?: boolean }): SessionSummary[]
   get(id: SessionId): SessionRecord | undefined
   events(id: SessionId, after?: number): SessionEvent[]
   append(id: SessionId, draft: EventDraft): SessionEvent
   subscribe(id: SessionId, listener: SessionListener): () => void
   snapshot(id: SessionId): SessionSnapshot | undefined
+  rename(id: SessionId, title: string): SessionSummary | undefined
+  archive(id: SessionId, archived?: boolean): SessionSummary | undefined
+  /** Remove the session and its events. */
+  delete(id: SessionId): boolean
   exportSession(id: SessionId): SessionExport | undefined
   importSession(data: SessionExport): SessionRecord
   /**

@@ -228,4 +228,73 @@ describe("SqliteSessionStore", () => {
     expect(store.snapshot(imported.id)?.messages).toEqual([{ role: "user", text: "hi" }])
     store.close()
   })
+
+  it("renames, archives, and deletes sessions", async () => {
+    const file = await makeDbPath()
+    const store = new SqliteSessionStore(file)
+    const first = store.create("first")
+    const second = store.create("second")
+
+    expect(store.rename(first.id, "renamed")).toMatchObject({ title: "renamed" })
+    expect(store.get(first.id)?.title).toBe("renamed")
+
+    expect(store.archive(second.id)?.archived).toBe(true)
+    expect(store.list().map((session) => session.id)).toEqual([first.id])
+    expect(
+      store.list({ includeArchived: true }).map((session) => session.id),
+    ).toContain(second.id)
+
+    expect(store.archive(second.id, false)?.archived).toBeUndefined()
+    expect(store.list().map((session) => session.id)).toContain(second.id)
+
+    expect(store.delete(first.id)).toBe(true)
+    expect(store.get(first.id)).toBeUndefined
+    expect(store.delete(first.id)).toBe(false)
+    store.close()
+  })
+
+  it("migrates a version 1 database to archived sessions", async () => {
+    const file = await makeDbPath()
+    const legacy = new DatabaseSync(file)
+    legacy.exec(`
+      CREATE TABLE sessions (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE events (
+        session_id TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        type TEXT NOT NULL,
+        at TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        PRIMARY KEY (session_id, seq),
+        FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+      );
+      PRAGMA user_version = 1;
+    `)
+    const id = randomUUID()
+    const at = new Date().toISOString()
+    legacy
+      .prepare("INSERT INTO sessions (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)")
+      .run(id, "legacy", at, at)
+    legacy
+      .prepare("INSERT INTO events (session_id, seq, type, at, payload) VALUES (?, ?, ?, ?, ?)")
+      .run(
+        id,
+        0,
+        "session.created",
+        at,
+        JSON.stringify({ type: "session.created", sessionId: id, seq: 0, at, title: "legacy" }),
+      )
+    legacy.close()
+
+    const store = new SqliteSessionStore(file)
+    expect(store.list().map((session) => session.id)).toEqual([id])
+    expect(store.archive(id)?.archived).toBe(true)
+    expect(store.list()).toEqual([])
+    expect(store.list({ includeArchived: true })[0]?.archived).toBe(true)
+    store.close()
+  })
 })

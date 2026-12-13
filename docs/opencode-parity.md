@@ -66,7 +66,7 @@ Legend: **done**, **partial**, **planned**, **out**.
 | shell (bash) | done | foreground, background, timeout |
 | todo | done | TUI task panel |
 | patch | planned | multi-file add/update/delete |
-| webfetch | planned | http(s), markdown/text, permissions per site |
+| webfetch | done | http(s), redirects, readable text, timeout, rule-gated |
 | websearch | planned | provider-backed search |
 | question | planned | structured user questions |
 | subagent | planned | child sessions, background report |
@@ -86,7 +86,8 @@ Legend: **done**, **partial**, **planned**, **out**.
 ### 3.4 Sessions
 
 - **done** create, list, resume, fork, export/import, event replay.
-- **planned** rename, delete, archive/unarchive.
+- **done** rename, delete, archive/unarchive (store, HTTP, CLI).
+- **planned** TUI session actions and live rename notifications.
 - **planned** compaction (manual + auto) and context usage.
 - **planned** revert/undo: stage a message boundary and restore the prompt.
 - **planned** title generation.
@@ -127,8 +128,9 @@ Legend: **done**, **partial**, **planned**, **out**.
   and server entrypoints.
 - **planned** `run` flags `--session`, `--continue`, `--fork`, `--file`,
   `--format json`.
-- **planned** `models`, `agent list`, `session list/delete/export/import`,
-  `stats`, `mcp`, `auth`.
+- **done** `sessions`, `rename`, `archive`, `unarchive`, `delete`.
+- **planned** `models`, `agent list`, `session export/import`, `stats`, `mcp`,
+  `auth`.
 - **out** `upgrade`, `service`, `machine`, `pair`, `acp`.
 
 ### 3.9 Server API
@@ -137,8 +139,9 @@ Legend: **done**, **partial**, **planned**, **out**.
   workspace files, SSE replay.
 - **done** `GET /v1/agents`, `POST /v1/sessions/:id/agent`,
   `POST /v1/sessions/:id/model`, permission `decision` replies.
-- **planned** models, session rename/delete/archive, compaction, revert, stats,
-  config reload.
+- **done** `PATCH /v1/sessions/:id` (title, archived), `DELETE
+  /v1/sessions/:id`, and `?archived=1` listing.
+- **planned** models, compaction, revert, stats, config reload.
 
 ## 4. Delivery order
 
@@ -155,14 +158,14 @@ Each item is one commit-sized slice with tests.
 
 ### P1 — core tools and runtime
 
-4. **Tool improvements.** `patch`, `webfetch`, `question`.
+4. **Tool improvements.** `patch`, `question` (webfetch done).
 5. **Step limits and retry.** Configurable `steps`, retry classification,
    `session.retry` events.
 6. **Compaction.** Manual `/compact`, auto threshold, summary message.
 
 ### P2 — session management
 
-7. **Rename/delete/archive** with TUI and HTTP.
+7. **Rename/delete/archive** with HTTP and CLI (TUI dialog pending).
 8. **Revert/undo** with prompt restore.
 9. **Export/import formats** and JSONL event import.
 

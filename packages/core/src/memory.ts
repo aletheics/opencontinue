@@ -42,10 +42,33 @@ export class MemorySessionStore implements SessionStore {
     return record
   }
 
-  list(): SessionSummary[] {
+  list(options: { includeArchived?: boolean } = {}): SessionSummary[] {
     return [...this.sessions.values()]
+      .filter((session) => options.includeArchived === true || session.archived !== true)
       .map((session) => summarize(session))
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+  }
+
+  rename(id: SessionId, title: string): SessionSummary | undefined {
+    const session = this.sessions.get(id)
+    if (!session) return undefined
+    session.title = title
+    session.updatedAt = new Date().toISOString()
+    return summarize(session)
+  }
+
+  archive(id: SessionId, archived = true): SessionSummary | undefined {
+    const session = this.sessions.get(id)
+    if (!session) return undefined
+    session.archived = archived
+    session.updatedAt = new Date().toISOString()
+    return summarize(session)
+  }
+
+  delete(id: SessionId): boolean {
+    if (!this.sessions.delete(id)) return false
+    this.listeners.delete(id)
+    return true
   }
 
   get(id: SessionId): SessionRecord | undefined {

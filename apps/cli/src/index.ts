@@ -358,22 +358,60 @@ async function startTui(options: {
   await runTui(options)
 }
 
+async function sessionActionCommand(
+  action: "rename" | "archive" | "unarchive" | "delete",
+  sessionId: string,
+  options: { url?: string; token?: string; title?: string },
+): Promise<void> {
+  const client = new HttpSessionClient({
+    baseUrl: options.url ?? "http://127.0.0.1:8787",
+    token: options.token ?? process.env.OPENCONTINUE_SERVER_TOKEN,
+  })
+  try {
+    switch (action) {
+      case "rename":
+        await client.renameSession(sessionId, options.title ?? "")
+        console.log(`Renamed ${sessionId}`)
+        break
+      case "archive":
+        await client.archiveSession(sessionId, true)
+        console.log(`Archived ${sessionId}`)
+        break
+      case "unarchive":
+        await client.archiveSession(sessionId, false)
+        console.log(`Restored ${sessionId}`)
+        break
+      case "delete":
+        await client.deleteSession(sessionId)
+        console.log(`Deleted ${sessionId}`)
+        break
+    }
+  } finally {
+    client.close()
+  }
+}
+
 async function sessionsCommand(options: {
   url?: string
   token?: string
+  all?: boolean
 }): Promise<void> {
   const client = new HttpSessionClient({
     baseUrl: options.url ?? "http://127.0.0.1:8787",
     token: options.token ?? process.env.OPENCONTINUE_SERVER_TOKEN,
   })
   try {
-    const sessions = await client.listSessions()
+    const sessions = await client.listSessions({
+      includeArchived: options.all === true,
+    })
     if (sessions.length === 0) {
       console.log("No sessions.")
       return
     }
     for (const session of sessions) {
-      console.log(`${session.id}  ${session.title}  ${session.updatedAt}`)
+      console.log(
+        `${session.id}  ${session.archived ? "[archived] " : ""}${session.title}  ${session.updatedAt}`,
+      )
     }
   } finally {
     client.close()
@@ -520,14 +558,66 @@ program
   .description("List sessions from a running server")
   .option("--url <url>", "Server URL", "http://127.0.0.1:8787")
   .option("--token <token>", "Bearer token for the server")
-  .action((options: { url?: string; token?: string }) =>
+  .option("--all", "Include archived sessions")
+  .action((options: { url?: string; token?: string; all?: boolean }) =>
     sessionsCommand({
       url: String(program.opts().url ?? options.url),
       token:
         options.token ??
         (program.opts().token as string | undefined) ??
         process.env.OPENCONTINUE_SERVER_TOKEN,
+      all: options.all,
     }),
+  )
+
+function sessionCommandOptions(options: { url?: string; token?: string }) {
+  return {
+    url: String(program.opts().url ?? options.url ?? "http://127.0.0.1:8787"),
+    token:
+      options.token ??
+      (program.opts().token as string | undefined) ??
+      process.env.OPENCONTINUE_SERVER_TOKEN,
+  }
+}
+
+program
+  .command("rename <id> <title>")
+  .description("Rename a session on a running server")
+  .option("--url <url>", "Server URL", "http://127.0.0.1:8787")
+  .option("--token <token>", "Bearer token for the server")
+  .action(
+    (
+      id: string,
+      title: string,
+      options: { url?: string; token?: string },
+    ) => sessionActionCommand("rename", id, { ...sessionCommandOptions(options), title }),
+  )
+
+program
+  .command("archive <id>")
+  .description("Archive a session")
+  .option("--url <url>", "Server URL", "http://127.0.0.1:8787")
+  .option("--token <token>", "Bearer token for the server")
+  .action((id: string, options: { url?: string; token?: string }) =>
+    sessionActionCommand("archive", id, sessionCommandOptions(options)),
+  )
+
+program
+  .command("unarchive <id>")
+  .description("Restore an archived session")
+  .option("--url <url>", "Server URL", "http://127.0.0.1:8787")
+  .option("--token <token>", "Bearer token for the server")
+  .action((id: string, options: { url?: string; token?: string }) =>
+    sessionActionCommand("unarchive", id, sessionCommandOptions(options)),
+  )
+
+program
+  .command("delete <id>")
+  .description("Delete a session and its events")
+  .option("--url <url>", "Server URL", "http://127.0.0.1:8787")
+  .option("--token <token>", "Bearer token for the server")
+  .action((id: string, options: { url?: string; token?: string }) =>
+    sessionActionCommand("delete", id, sessionCommandOptions(options)),
   )
 
 try {

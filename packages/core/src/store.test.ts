@@ -35,6 +35,28 @@ describe("MemorySessionStore", () => {
     )
   })
 
+  it("renames, archives, and deletes sessions", () => {
+    const store = new MemorySessionStore()
+    const first = store.create("first")
+    const second = store.create("second")
+
+    expect(store.rename(first.id, "renamed")).toMatchObject({ title: "renamed" })
+    expect(store.get(first.id)?.title).toBe("renamed")
+
+    expect(store.archive(second.id)).toMatchObject({ archived: true })
+    expect(store.list().map((session) => session.id)).toEqual([first.id])
+    expect(store.list({ includeArchived: true }).map((session) => session.id)).toEqual([
+      second.id,
+      first.id,
+    ])
+    expect(store.archive(second.id, false)?.archived).toBeUndefined()
+    expect(store.list().map((session) => session.id)).toContain(second.id)
+
+    expect(store.delete(first.id)).toBe(true)
+    expect(store.get(first.id)).toBeUndefined
+    expect(store.delete(first.id)).toBe(false)
+  })
+
   it("replays events after a sequence number", () => {
     const store = new MemorySessionStore()
     const session = store.create()

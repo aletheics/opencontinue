@@ -21,6 +21,7 @@ type SessionRow = {
   title: string
   created_at: string
   updated_at: string
+  archived_at?: string | null
   last_seq?: number
 }
 
@@ -98,13 +99,15 @@ export class SqliteSessionStore implements SessionStore {
     return { id, title, createdAt: at, updatedAt: at, events: [event] }
   }
 
-  list(): SessionSummary[] {
+  list(options: { includeArchived?: boolean } = {}): SessionSummary[] {
     const rows = asRows<SessionRow>(
       this.db
         .prepare(
-          `SELECT s.id, s.title, s.created_at, s.updated_at, COALESCE(MAX(e.seq), -1) AS last_seq
+          `SELECT s.id, s.title, s.created_at, s.updated_at, s.archived_at,
+                  COALESCE(MAX(e.seq), -1) AS last_seq
            FROM sessions s
            LEFT JOIN events e ON e.session_id = s.id
+           ${options.includeArchived === true ? "" : "WHERE s.archived_at IS NULL"}
            GROUP BY s.id
            ORDER BY s.updated_at DESC`,
         )
@@ -117,13 +120,16 @@ export class SqliteSessionStore implements SessionStore {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       lastSeq: Number(row.last_seq ?? -1),
+      ...(row.archived_at ? { archived: true } : {}),
     }))
   }
 
   get(id: SessionId): SessionRecord | undefined {
     const row = asRow<SessionRow>(
       this.db
-        .prepare("SELECT id, title, created_at, updated_at FROM sessions WHERE id = ?")
+        .prepare(
+          "SELECT id, title, created_at, updated_at, archived_at FROM sessions WHERE id = ?",
+        )
         .get(id),
     )
     if (!row) return undefined
@@ -133,8 +139,36 @@ export class SqliteSessionStore implements SessionStore {
       title: row.title,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
+      ...(row.archived_at ? { archived: true } : {}),
       events: this.events(id),
     }
+  }
+
+  rename(id: SessionId, title: string): SessionSummary | undefined {
+    const result = this.db
+      .prepare("UPDATE sessions SET title = ?, updated_at = ? WHERE id = ?")
+      .run(title, new Date().toISOString(), id)
+    if (Number(result.changes) === 0) return undefined
+    const session = this.get(id)
+    return session ? summarize(session) : undefined
+  }
+
+  archive(id: SessionId, archived = true): SessionSummary | undefined {
+    const result = this.db
+      .prepare("UPDATE sessions SET archived_at = ?, updated_at = ? WHERE id = ?")
+      .run(archived ? new Date().toISOString() : null, new Date().toISOString(), id)
+    if (Number(result.changes) === 0) return undefined
+    const session = this.get(id)
+    return session ? summarize(session) : undefined
+  }
+
+  delete(id: SessionId): boolean {
+    const result = this.db
+      .prepare("DELETE FROM sessions WHERE id = ?")
+      .run(id)
+    if (Number(result.changes) === 0) return false
+    this.listeners.delete(id)
+    return true
   }
 
   events(id: SessionId, after = -1): SessionEvent[] {
@@ -336,25 +370,34 @@ export class SqliteSessionStore implements SessionStore {
   private migrate(): void {
     const row = asRow<VersionRow>(this.db.prepare("PRAGMA user_version").get())
     const version = Number(row?.user_version ?? 0)
-    if (version >= 1) return
+    if (version >= 2) return
+
+    if (version === 0) {
+      this.db.exec(`
+        CREATE TABLE IF NOT EXISTS sessions (
+          id TEXT PRIMARY KEY,
+          title TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          archived_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS events (
+          session_id TEXT NOT NULL,
+          seq INTEGER NOT NULL,
+          type TEXT NOT NULL,
+          at TEXT NOT NULL,
+          payload TEXT NOT NULL,
+          PRIMARY KEY (session_id, seq),
+          FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+        );
+        PRAGMA user_version = 2;
+      `)
+      return
+    }
 
     this.db.exec(`
-      CREATE TABLE IF NOT EXISTS sessions (
-        id TEXT PRIMARY KEY,
-        title TEXT NOT NULL,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS events (
-        session_id TEXT NOT NULL,
-        seq INTEGER NOT NULL,
-        type TEXT NOT NULL,
-        at TEXT NOT NULL,
-        payload TEXT NOT NULL,
-        PRIMARY KEY (session_id, seq),
-        FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
-      );
-      PRAGMA user_version = 1;
+      ALTER TABLE sessions ADD COLUMN archived_at TEXT;
+      PRAGMA user_version = 2;
     `)
   }
 

@@ -77,9 +77,9 @@ Flags: `--auto`, `--plan`, `--readonly` (alias for `--plan`), `--fullscreen`, `-
 
 `serve` prints a bearer token; every HTTP request must send it. Set `OPENCONTINUE_SERVER_TOKEN` to use a fixed token. CORS is denied unless an exact origin is passed to the server options.
 
-Sessions persist in `.opencontinue/sessions/sessions.db` (WAL). Set `OPENCONTINUE_DB` to override. Interrupted runs are marked failed on the next start.
+Sessions persist in `.opencontinue/sessions/sessions.db` (WAL). Set `OPENCONTINUE_DB` to override. Interrupted runs are marked failed on the next start. A running server exposes session management: `opencontinue sessions [--all]`, `opencontinue rename <id> <title>`, `opencontinue archive <id>`, `opencontinue unarchive <id>`, and `opencontinue delete <id>`.
 
-Tools: `read`, `write`, `edit`, `glob`, `grep`, `bash`, `todo`. The `todo` tool is read-capability (no approval) and powers the task panel above the prompt. `bash` accepts `background:true` for dev servers, watchers, and long builds; tasks stream bounded output and can be stopped from `/tasks` or `ctrl+b`.
+Tools: `read`, `write`, `edit`, `glob`, `grep`, `bash`, `webfetch`, `todo`. The `todo` tool is read-capability (no approval) and powers the task panel above the prompt. `bash` accepts `background:true` for dev servers, watchers, and long builds; tasks stream bounded output and can be stopped from `/tasks` or `ctrl+b`. `webfetch` reads public HTTP(S) pages as text, follows redirects, and is gated by the `webfetch` permission rule (the default asks once per session).
 
 Execution modes: **Plan** reads and analyzes but never writes or runs shell commands; **Confirm** (default) allows reads and asks before `write`/`bash`; **Auto** (`--auto`) runs protected tools without per-action prompts. `--plan` selects Plan, and `--readonly` remains a compatibility alias. The TUI shows the active mode and cycles with `shift+tab`; the choice is saved to `~/.opencontinue/config.json` and survives restarts. Resolution order is explicit flag, saved preference, project `.opencontinue/opencontinue.json`, then Confirm. Mode changes go through the runtime broker, not a UI-side policy.
 

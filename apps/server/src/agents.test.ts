@@ -153,6 +153,52 @@ describe("agent API", () => {
     }
   })
 
+  it("renames, archives, lists, and deletes sessions", async () => {
+    const { app, tasks } = setup()
+    try {
+      const created = await app.request("/v1/sessions", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ title: "before" }),
+      })
+      const session = (await created.json()) as { id: string }
+
+      const renamed = await app.request(`/v1/sessions/${session.id}`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ title: "after" }),
+      })
+      expect(renamed.status).toBe(200)
+      expect(await renamed.json()).toMatchObject({ title: "after" })
+
+      const archived = await app.request(`/v1/sessions/${session.id}`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ archived: true }),
+      })
+      expect(archived.status).toBe(200)
+
+      const visible = await app.request("/v1/sessions", { headers })
+      expect(await visible.json()).toEqual([])
+      const all = await app.request("/v1/sessions?archived=1", { headers })
+      expect(await all.json()).toMatchObject([
+        { id: session.id, title: "after", archived: true },
+      ])
+
+      const removed = await app.request(`/v1/sessions/${session.id}`, {
+        method: "DELETE",
+        headers,
+      })
+      expect(removed.status).toBe(204)
+      const missing = await app.request(`/v1/sessions/${session.id}`, {
+        headers,
+      })
+      expect(missing.status).toBe(404)
+    } finally {
+      tasks.close()
+    }
+  })
+
   it("resolves a permission reply with always", async () => {
     const { app, store, contextless, tasks, permissions } = (() => {
       const created = setup()

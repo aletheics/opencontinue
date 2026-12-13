@@ -163,8 +163,36 @@ export class LocalSessionClient implements OpenContinueClient {
     this.reasoningEffort = effort
   }
 
-  async listSessions(): Promise<SessionSummary[]> {
-    return this.store.list()
+  async listSessions(
+    options: { includeArchived?: boolean } = {},
+  ): Promise<SessionSummary[]> {
+    return this.store.list(options)
+  }
+
+  async renameSession(
+    sessionId: string,
+    title: string,
+  ): Promise<SessionSnapshot> {
+    if (!this.store.rename(sessionId, title)) {
+      throw new ClientHttpError(404, "session not found")
+    }
+    return this.snapshot(sessionId)
+  }
+
+  async archiveSession(
+    sessionId: string,
+    archived = true,
+  ): Promise<SessionSnapshot> {
+    if (!this.store.archive(sessionId, archived)) {
+      throw new ClientHttpError(404, "session not found")
+    }
+    return this.snapshot(sessionId)
+  }
+
+  async deleteSession(sessionId: string): Promise<void> {
+    if (!this.store.delete(sessionId)) {
+      throw new ClientHttpError(404, "session not found")
+    }
   }
 
   async createSession(

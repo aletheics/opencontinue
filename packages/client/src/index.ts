@@ -64,7 +64,18 @@ export interface OpenContinueClient {
     agent?: string
     model?: string
   }>
-  listSessions(): Promise<SessionSummary[]>
+  listSessions(options?: {
+    includeArchived?: boolean
+  }): Promise<SessionSummary[]>
+  /** Rename a session, when the transport supports it. */
+  renameSession?(sessionId: string, title: string): Promise<SessionSnapshot>
+  /** Archive or restore a session, when the transport supports it. */
+  archiveSession?(
+    sessionId: string,
+    archived?: boolean,
+  ): Promise<SessionSnapshot>
+  /** Delete a session and its events, when the transport supports it. */
+  deleteSession?(sessionId: string): Promise<void>
   createSession(
     title?: string,
     selection?: SessionSelection,
@@ -261,8 +272,38 @@ export class HttpSessionClient implements OpenContinueClient {
     })
   }
 
-  async listSessions(): Promise<SessionSummary[]> {
-    return this.request("/v1/sessions")
+  async listSessions(
+    options: { includeArchived?: boolean } = {},
+  ): Promise<SessionSummary[]> {
+    return this.request(
+      `/v1/sessions${options.includeArchived ? "?archived=1" : ""}`,
+    )
+  }
+
+  async renameSession(
+    sessionId: string,
+    title: string,
+  ): Promise<SessionSnapshot> {
+    return this.request(`/v1/sessions/${encodeURIComponent(sessionId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ title }),
+    })
+  }
+
+  async archiveSession(
+    sessionId: string,
+    archived = true,
+  ): Promise<SessionSnapshot> {
+    return this.request(`/v1/sessions/${encodeURIComponent(sessionId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ archived }),
+    })
+  }
+
+  async deleteSession(sessionId: string): Promise<void> {
+    await this.request(`/v1/sessions/${encodeURIComponent(sessionId)}`, {
+      method: "DELETE",
+    })
   }
 
   async createSession(

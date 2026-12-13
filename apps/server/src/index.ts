@@ -18,6 +18,7 @@ import {
   SelectAgentRequest,
   SelectModelRequest,
   SendMessageRequest,
+  UpdateSessionRequest,
   type ReasoningEffort,
   type SessionEvent,
 } from "@opencontinue/protocol"
@@ -292,12 +293,46 @@ export function createApp(
     return c.json(store.snapshot(fork.id), 201)
   })
 
-  app.get("/v1/sessions", (c) => c.json(store.list()))
+  app.get("/v1/sessions", (c) =>
+    c.json(
+      store.list({
+        includeArchived: c.req.query("archived") === "1",
+      }),
+    ),
+  )
 
   app.get("/v1/sessions/:id", (c) => {
     const snapshot = store.snapshot(c.req.param("id"))
     if (!snapshot) return c.json({ error: "session not found" }, 404)
     return c.json(snapshot)
+  })
+
+  app.patch("/v1/sessions/:id", async (c) => {
+    const sessionId = c.req.param("id")
+    if (!store.get(sessionId)) return c.json({ error: "session not found" }, 404)
+
+    const body = await c.req.json().catch(() => ({}))
+    const parsed = UpdateSessionRequest.safeParse(body)
+    if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400)
+    if (parsed.data.title === undefined && parsed.data.archived === undefined) {
+      return c.json({ error: "title or archived is required" }, 400)
+    }
+
+    if (parsed.data.title !== undefined) {
+      store.rename(sessionId, parsed.data.title)
+    }
+    if (parsed.data.archived !== undefined) {
+      store.archive(sessionId, parsed.data.archived)
+    }
+    return c.json(store.snapshot(sessionId))
+  })
+
+  app.delete("/v1/sessions/:id", (c) => {
+    const sessionId = c.req.param("id")
+    if (!store.delete(sessionId)) {
+      return c.json({ error: "session not found" }, 404)
+    }
+    return c.body(null, 204)
   })
 
   app.post("/v1/sessions/:id/messages", async (c) => {

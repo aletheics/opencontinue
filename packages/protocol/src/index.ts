@@ -238,6 +238,12 @@ export const SelectModelRequest = z.object({
 })
 export type SelectModelRequest = z.infer<typeof SelectModelRequest>
 
+export const UpdateSessionRequest = z.object({
+  title: z.string().min(1).optional(),
+  archived: z.boolean().optional(),
+})
+export type UpdateSessionRequest = z.infer<typeof UpdateSessionRequest>
+
 export const AgentsResponse = z.object({
   agents: z.array(AgentSummary),
   default: AgentId,
@@ -311,6 +317,8 @@ export const SessionSummary = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   lastSeq: EventSeq,
+  /** Hidden from the default session list when true. */
+  archived: z.boolean().optional(),
 })
 export type SessionSummary = z.infer<typeof SessionSummary>
 
@@ -330,6 +338,7 @@ export const SessionSnapshot = z.object({
   agent: AgentId.optional(),
   /** Last selected model reference, when the session has one. */
   model: ModelRef.optional(),
+  archived: z.boolean().optional(),
   messages: z.array(SessionMessage),
 })
 export type SessionSnapshot = z.infer<typeof SessionSnapshot>
