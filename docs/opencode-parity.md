@@ -94,14 +94,19 @@ Legend: **done**, **partial**, **planned**, **out**.
 - **done** TUI session actions in `/resume`: rename (`ctrl+r`), delete
   (`ctrl+d` twice), archive/restore (`ctrl+e`), show/hide archived
   (`ctrl+a`); stale list loads are ignored.
-- **done** manual compaction: `/compact`, `opencontinue compact <id>`, and
+- **done** manual compaction: `/compact`, `session compact <id>`, and
   `POST /v1/sessions/:id/compact` append a durable summary marker that later
   model context replaces older events with.
-- **planned** automatic compaction at a context threshold and context usage.
+- **done** automatic compaction after a turn when the latest usage crosses
+  `compaction.threshold` (default 100000; env overrides); only usage since the
+  last compaction counts, and a detached boundary prevents a new prompt from
+  being summarized.
+- **planned** context-usage display and model-specific thresholds.
 - **done** undo: restore the last user prompt and hide that turn from the
   transcript snapshot and model context (`/undo`, `session undo`, HTTP).
   Inline terminal scrollback already printed cannot be retracted.
-- **planned** title generation.
+- **done** a generic session is titled from its first prompt (no extra model
+  call; `OPENCONTINUE_AUTO_TITLE=0` disables). Model-authored titles are later.
 - **planned** stats (sessions, tokens, cost, tool success).
 - **out** sharing service, pairing, remote machines.
 
@@ -178,8 +183,7 @@ Each item is one commit-sized slice with tests.
 4. **Tool improvements.** (patch, webfetch, websearch, and question done).
 5. **Step limits and retry.** Configurable `steps`, retry classification,
    `session.retry` events.
-6. **Compaction.** Manual `/compact` and summary message (auto threshold
-   pending).
+6. **Compaction.** Manual and automatic threshold compaction (done).
 
 ### P2 — session management
 

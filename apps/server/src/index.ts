@@ -43,6 +43,8 @@ import {
   composeSystemPrompt,
   createMcpManager,
   createSkillTool,
+  maybeAutoCompact,
+  maybeTitleFromPrompt,
   DEFAULT_SYSTEM_PROMPT,
   defaultAgent,
   discoverSkills,
@@ -141,6 +143,13 @@ export function createApp(
 ): Hono {
   const app = new Hono()
   const activeRuns = new Map<string, AbortController>()
+  // A completed run releases the session for the next request immediately,
+  // even if its detached auto-compaction is still wrapping up.
+  const runOpen = (sessionId: string): boolean => {
+    if (!activeRuns.has(sessionId)) return false
+    const last = store.events(sessionId).at(-1)
+    return last?.type !== "run.completed" && last?.type !== "run.failed"
+  }
   const allowedOrigins = security.cors ?? []
   const agents = extras.agents ?? []
   const fallbackAgent = defaultAgent(agents)
@@ -415,7 +424,7 @@ export function createApp(
     const parsed = SendMessageRequest.safeParse(body)
     if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400)
 
-    if (activeRuns.has(sessionId)) {
+    if (runOpen(sessionId)) {
       return c.json({ error: "session is already running" }, 409)
     }
 
@@ -441,28 +450,51 @@ export function createApp(
     const runSystemPrompt = composeSystemPrompt(systemPrompt, agent, "")
 
     store.append(sessionId, { type: "message.user", text: parsed.data.text })
+    maybeTitleFromPrompt(store, sessionId, parsed.data.text)
     const controller = new AbortController()
     activeRuns.set(sessionId, controller)
-    void runAgent({
-      store,
-      sessionId,
-      provider: selectedProvider,
-      systemPrompt: runSystemPrompt,
-      tools,
-      permissions,
-      workspace,
-      agent,
-      agents,
-      baseSystemPrompt: systemPrompt,
-      ...(model === undefined ? {} : { model }),
-      reasoningEffort: reasoning.effort,
-      signal: controller.signal,
-      backgroundTasks,
-      ...(extras.questions === undefined ? {} : { questions: extras.questions }),
-      ...(extras.mcpReady === undefined ? {} : { ready: extras.mcpReady }),
-    }).finally(() => {
-      if (activeRuns.get(sessionId) === controller) activeRuns.delete(sessionId)
-    })
+    void (async () => {
+      await runAgent({
+        store,
+        sessionId,
+        provider: selectedProvider,
+        systemPrompt: runSystemPrompt,
+        tools,
+        permissions,
+        workspace,
+        agent,
+        agents,
+        baseSystemPrompt: systemPrompt,
+        ...(model === undefined ? {} : { model }),
+        reasoningEffort: reasoning.effort,
+        signal: controller.signal,
+        backgroundTasks,
+        ...(extras.questions === undefined
+          ? {}
+          : { questions: extras.questions }),
+        ...(extras.mcpReady === undefined ? {} : { ready: extras.mcpReady }),
+      })
+      // Capture the boundary before releasing the run lock so a prompt that
+      // starts immediately after cannot be summarized by this compaction.
+      return controller.signal.aborted
+        ? undefined
+        : (store.events(sessionId).at(-1)?.seq ?? 0)
+    })()
+      .finally(() => {
+        if (activeRuns.get(sessionId) === controller) {
+          activeRuns.delete(sessionId)
+        }
+      })
+      .then((boundary) => {
+        if (boundary === undefined) return
+        void maybeAutoCompact({
+          store,
+          sessionId,
+          provider: selectedProvider,
+          config: extras.project?.compaction,
+          atSeq: boundary,
+        }).catch(() => {})
+      })
     return c.json({ accepted: true }, 202)
   })
 
@@ -476,7 +508,7 @@ export function createApp(
     if (!parsed.data.command.trim()) {
       return c.json({ error: "command is empty" }, 400)
     }
-    if (activeRuns.has(sessionId)) {
+    if (runOpen(sessionId)) {
       return c.json({ error: "session is already running" }, 409)
     }
 
@@ -500,7 +532,7 @@ export function createApp(
   app.post("/v1/sessions/:id/compact", async (c) => {
     const sessionId = c.req.param("id")
     if (!store.get(sessionId)) return c.json({ error: "session not found" }, 404)
-    if (activeRuns.has(sessionId)) {
+    if (runOpen(sessionId)) {
       return c.json({ error: "session is already running" }, 409)
     }
 
@@ -523,7 +555,7 @@ export function createApp(
   app.post("/v1/sessions/:id/revert", async (c) => {
     const sessionId = c.req.param("id")
     if (!store.get(sessionId)) return c.json({ error: "session not found" }, 404)
-    if (activeRuns.has(sessionId)) {
+    if (runOpen(sessionId)) {
       return c.json({ error: "session is already running" }, 409)
     }
 

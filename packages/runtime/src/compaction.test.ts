@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { MemorySessionStore } from "@opencontinue/core"
 import { EchoProvider } from "@opencontinue/providers"
 
-import { compactSession } from "./compaction.js"
+import { compactSession, maybeAutoCompact } from "./compaction.js"
 import { latestCompaction, projectHistory } from "./history.js"
 
 function seeded() {
@@ -71,6 +71,56 @@ describe("compaction", () => {
     expect(history.some((message) => message.content === "first question")).toBe(
       false,
     )
+  })
+
+  it("compacts automatically once usage crosses the threshold", async () => {
+    const { store, session } = seeded()
+    const provider = new EchoProvider()
+
+    await expect(
+      maybeAutoCompact({
+        store,
+        sessionId: session.id,
+        provider,
+        config: { auto: true, threshold: 1_000 },
+      }),
+    ).resolves.toBeUndefined()
+    expect(
+      store
+        .events(session.id)
+        .some((event) => event.type === "compaction.completed"),
+    ).toBe(false)
+
+    await expect(
+      maybeAutoCompact({
+        store,
+        sessionId: session.id,
+        provider,
+        config: { auto: true, threshold: 100 },
+      }),
+    ).resolves.toMatchObject({ summary: "Echo: first question" })
+
+    // No usage after the compaction marker, so it does not run again.
+    await expect(
+      maybeAutoCompact({
+        store,
+        sessionId: session.id,
+        provider,
+        config: { auto: true, threshold: 100 },
+      }),
+    ).resolves.toBeUndefined()
+  })
+
+  it("respects auto=false", async () => {
+    const { store, session } = seeded()
+    await expect(
+      maybeAutoCompact({
+        store,
+        sessionId: session.id,
+        provider: new EchoProvider(),
+        config: { auto: false, threshold: 1 },
+      }),
+    ).resolves.toBeUndefined()
   })
 
   it("refuses an empty session", async () => {

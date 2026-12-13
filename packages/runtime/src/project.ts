@@ -54,6 +54,8 @@ export type ProjectConfig = {
   agents: AgentConfig[]
   /** Local stdio MCP servers. Remote servers are not supported yet. */
   mcp: McpServerConfig[]
+  /** Automatic context compaction after a run crosses the threshold. */
+  compaction: { auto: boolean; threshold: number }
 }
 
 const MAX_INSTRUCTION_BYTES = 20_000
@@ -115,6 +117,20 @@ export function loadProjectConfig(workspace: string): ProjectConfig {
       : {}),
     agents,
     mcp: parseMcp(parsed.mcp),
+    compaction: parseCompaction(parsed.compaction),
+  }
+}
+
+const DEFAULT_COMPACT_THRESHOLD = 100_000
+
+function parseCompaction(value: unknown): {
+  auto: boolean
+  threshold: number
+} {
+  const record = isRecord(value) ? value : {}
+  return {
+    auto: record.auto !== false,
+    threshold: positiveInt(record.threshold) ?? DEFAULT_COMPACT_THRESHOLD,
   }
 }
 

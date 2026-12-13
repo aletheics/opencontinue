@@ -108,9 +108,14 @@ Agents: `build` is the default and `plan` is read-only. Select one with `--agent
     { "action": "read", "resource": "*", "effect": "allow" },
     { "action": "read", "resource": "*.env", "effect": "ask" },
     { "action": "bash", "resource": "rm *", "effect": "deny" }
-  ]
+  ],
+  "compaction": { "auto": true, "threshold": 100000 }
 }
 ```
+
+A session with a generic title is renamed from its first prompt. Set `OPENCONTINUE_AUTO_TITLE=0` to keep the original title.
+
+Automatic compaction runs after a turn when the latest provider usage exceeds `compaction.threshold` (default 100000 tokens), summarizing only usage since the last compaction. Set `compaction.auto` to false or `OPENCONTINUE_AUTO_COMPACT=0` to disable it; `OPENCONTINUE_COMPACT_THRESHOLD` overrides the threshold.
 
 Permission rules are ordered last-match-wins: put broad rules first and narrow overrides last. `*/?` wildcards match across path separators, as in OpenCode. The permission dialog replies `once`, `always` (remember for this session), or `reject` with optional feedback.
 

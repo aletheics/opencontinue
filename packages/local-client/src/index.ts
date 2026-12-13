@@ -29,6 +29,8 @@ import {
   discoverSkills,
   listAgents,
   loadProjectConfig,
+  maybeAutoCompact,
+  maybeTitleFromPrompt,
   mergeAgents,
   PermissionBroker,
   QuestionBroker,
@@ -78,6 +80,7 @@ export class LocalSessionClient implements OpenContinueClient {
   private readonly questions: QuestionBroker
   private readonly mcp: McpManager
   private readonly mcpReady: Promise<void>
+  private readonly compaction: { auto: boolean; threshold: number }
   private readonly defaultAgentId: string
   private readonly defaultModel: string | undefined
   private closed = false
@@ -93,6 +96,7 @@ export class LocalSessionClient implements OpenContinueClient {
     this.agents = mergeAgents(project.agents)
     this.defaultAgentId = defaultAgent(this.agents, project.agent).id
     this.defaultModel = project.model
+    this.compaction = project.compaction
     this.skills = discoverSkills(options.workspace)
     if (this.skills.length > 0 && !this.tools.get("skill")) {
       this.tools.add(createSkillTool(this.skills))
@@ -189,6 +193,13 @@ export class LocalSessionClient implements OpenContinueClient {
   async setModel(sessionId: string, model: string): Promise<void> {
     if (!this.store.get(sessionId)) throw new ClientHttpError(404, "session not found")
     this.store.append(sessionId, { type: "model.selected", model })
+  }
+
+  /** A finished run releases the session even while compaction wraps up. */
+  private runOpen(sessionId: string): boolean {
+    if (!this.activeRuns.has(sessionId)) return false
+    const last = this.store.events(sessionId).at(-1)
+    return last?.type !== "run.completed" && last?.type !== "run.failed"
   }
 
   setProvider(provider: ChatProvider): void {
@@ -322,7 +333,7 @@ export class LocalSessionClient implements OpenContinueClient {
   ): Promise<void> {
     if (!this.store.get(sessionId)) throw new ClientHttpError(404, "session not found")
 
-    if (this.activeRuns.has(sessionId)) {
+    if (this.runOpen(sessionId)) {
       throw new ClientHttpError(409, "session is already running")
     }
 
@@ -344,33 +355,52 @@ export class LocalSessionClient implements OpenContinueClient {
     const model = selection.model ?? current.model ?? this.defaultModel
 
     this.store.append(sessionId, { type: "message.user", text })
+    maybeTitleFromPrompt(this.store, sessionId, text)
     const controller = new AbortController()
     this.activeRuns.set(sessionId, controller)
-    void runAgent({
-      store: this.store,
-      sessionId,
-      provider: this.provider,
-      tools: this.tools,
-      permissions: this.permissions,
-      workspace: this.workspace,
-      systemPrompt: composeSystemPrompt(this.systemPrompt, agent, ""),
-      agent,
-      agents: this.agents,
-      baseSystemPrompt: this.systemPrompt,
-      ...(model === undefined ? {} : { model }),
-      reasoningEffort: this.reasoningEffort,
-      signal: controller.signal,
-      backgroundTasks: this.backgroundTasks,
-      questions: this.questions,
-      ready: this.mcpReady,
-    }).finally(() => {
-      if (this.activeRuns.get(sessionId) === controller) this.activeRuns.delete(sessionId)
-    })
+    void (async () => {
+      await runAgent({
+        store: this.store,
+        sessionId,
+        provider: this.provider,
+        tools: this.tools,
+        permissions: this.permissions,
+        workspace: this.workspace,
+        systemPrompt: composeSystemPrompt(this.systemPrompt, agent, ""),
+        agent,
+        agents: this.agents,
+        baseSystemPrompt: this.systemPrompt,
+        ...(model === undefined ? {} : { model }),
+        reasoningEffort: this.reasoningEffort,
+        signal: controller.signal,
+        backgroundTasks: this.backgroundTasks,
+        questions: this.questions,
+        ready: this.mcpReady,
+      })
+      return controller.signal.aborted
+        ? undefined
+        : (this.store.events(sessionId).at(-1)?.seq ?? 0)
+    })()
+      .finally(() => {
+        if (this.activeRuns.get(sessionId) === controller) {
+          this.activeRuns.delete(sessionId)
+        }
+      })
+      .then((boundary) => {
+        if (boundary === undefined) return
+        void maybeAutoCompact({
+          store: this.store,
+          sessionId,
+          provider: this.provider,
+          config: this.compaction,
+          atSeq: boundary,
+        }).catch(() => {})
+      })
   }
 
   async runShell(sessionId: string, command: string): Promise<void> {
     if (!this.store.get(sessionId)) throw new ClientHttpError(404, "session not found")
-    if (this.activeRuns.has(sessionId)) {
+    if (this.runOpen(sessionId)) {
       throw new ClientHttpError(409, "session is already running")
     }
     if (!command.trim()) throw new ClientHttpError(400, "command is empty")
@@ -401,7 +431,7 @@ export class LocalSessionClient implements OpenContinueClient {
     sessionId: string,
   ): Promise<{ summary: string; uptoSeq: number }> {
     if (!this.store.get(sessionId)) throw new ClientHttpError(404, "session not found")
-    if (this.activeRuns.has(sessionId)) {
+    if (this.runOpen(sessionId)) {
       throw new ClientHttpError(409, "session is already running")
     }
     return compactStoreSession({
@@ -416,7 +446,7 @@ export class LocalSessionClient implements OpenContinueClient {
     atSeq?: number,
   ): Promise<RevertSessionResponse> {
     if (!this.store.get(sessionId)) throw new ClientHttpError(404, "session not found")
-    if (this.activeRuns.has(sessionId)) {
+    if (this.runOpen(sessionId)) {
       throw new ClientHttpError(409, "session is already running")
     }
     return revertStoreSession({

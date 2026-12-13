@@ -2,6 +2,8 @@ export { DEFAULT_SYSTEM_PROMPT, runAgent, type RunAgentOptions } from "./agent.j
 export {
   COMPACTION_PROMPT,
   compactSession,
+  maybeAutoCompact,
+  type AutoCompactOptions,
   type CompactSessionOptions,
   type CompactionResult,
 } from "./compaction.js"
@@ -25,6 +27,11 @@ export {
 } from "./background.js"
 export { runDirectShell, type RunDirectShellOptions } from "./direct-shell.js"
 export { latestCompaction, projectHistory } from "./history.js"
+export {
+  deriveSessionTitle,
+  isGenericTitle,
+  maybeTitleFromPrompt,
+} from "./title.js"
 export {
   createMcpManager,
   McpClient,

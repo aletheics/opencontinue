@@ -164,6 +164,24 @@ describe("loadProjectConfig", () => {
     })
   })
 
+  it("reads compaction settings with defaults", async () => {
+    const workspace = await makeWorkspace()
+    await writeFile(
+      path.join(workspace, "opencontinue.json"),
+      JSON.stringify({ compaction: { auto: false, threshold: 50000 } }),
+    )
+    expect(loadProjectConfig(workspace).compaction).toEqual({
+      auto: false,
+      threshold: 50000,
+    })
+
+    const defaults = await makeWorkspace()
+    expect(loadProjectConfig(defaults).compaction).toEqual({
+      auto: true,
+      threshold: 100000,
+    })
+  })
+
   it("reads local MCP server definitions and skips remote ones", async () => {
     const workspace = await makeWorkspace()
     await writeFile(
