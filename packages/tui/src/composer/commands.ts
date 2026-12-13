@@ -10,6 +10,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   { name: "/provider", description: "change provider" },
   { name: "/agent", description: "select an agent (build, plan, or custom)" },
   { name: "/agents", description: "list agents" },
+  { name: "/compact", description: "summarize history to free context" },
   { name: "/resume", description: "resume a session" },
   { name: "/mode", description: "cycle Plan/Manual/Auto" },
   { name: "/reasoning", description: "cycle reasoning effort" },

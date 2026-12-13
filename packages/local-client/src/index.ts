@@ -16,6 +16,7 @@ import type {
 import type { ChatProvider, ReasoningEffort } from "@opencontinue/providers"
 import {
   BackgroundTaskManager,
+  compactSession as compactStoreSession,
   composeSystemPrompt,
   DEFAULT_SYSTEM_PROMPT,
   defaultAgent,
@@ -312,6 +313,20 @@ export class LocalSessionClient implements OpenContinueClient {
     if (!this.store.get(sessionId)) throw new ClientHttpError(404, "session not found")
     this.activeRuns.get(sessionId)?.abort()
     this.activeRuns.delete(sessionId)
+  }
+
+  async compactSession(
+    sessionId: string,
+  ): Promise<{ summary: string; uptoSeq: number }> {
+    if (!this.store.get(sessionId)) throw new ClientHttpError(404, "session not found")
+    if (this.activeRuns.has(sessionId)) {
+      throw new ClientHttpError(409, "session is already running")
+    }
+    return compactStoreSession({
+      store: this.store,
+      sessionId,
+      provider: this.provider,
+    })
   }
 
   async background(sessionId: string): Promise<boolean> {

@@ -29,6 +29,16 @@ export function buildEvent(
       return { ...base, type: draft.type, runId: draft.runId, text: draft.text }
     case "run.completed":
       return { ...base, type: draft.type, runId: draft.runId }
+    case "compaction.completed":
+      return {
+        ...base,
+        type: draft.type,
+        uptoSeq: draft.uptoSeq,
+        summary: draft.summary,
+        ...(draft.tokensBefore === undefined
+          ? {}
+          : { tokensBefore: draft.tokensBefore }),
+      }
     case "run.failed":
       return {
         ...base,
@@ -158,6 +168,15 @@ export function draftOf(event: SessionEvent): EventDraft | null {
       return { type: event.type, runId: event.runId, text: event.text }
     case "run.completed":
       return { type: event.type, runId: event.runId }
+    case "compaction.completed":
+      return {
+        type: event.type,
+        uptoSeq: event.uptoSeq,
+        summary: event.summary,
+        ...(event.tokensBefore === undefined
+          ? {}
+          : { tokensBefore: event.tokensBefore }),
+      }
     case "run.failed":
       return {
         type: event.type,

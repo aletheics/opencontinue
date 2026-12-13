@@ -1,5 +1,11 @@
 export { DEFAULT_SYSTEM_PROMPT, runAgent, type RunAgentOptions } from "./agent.js"
 export {
+  COMPACTION_PROMPT,
+  compactSession,
+  type CompactSessionOptions,
+  type CompactionResult,
+} from "./compaction.js"
+export {
   BUILD_AGENT_ID,
   PLAN_AGENT_ID,
   builtinAgents,
@@ -18,7 +24,7 @@ export {
   type BackgroundTaskView,
 } from "./background.js"
 export { runDirectShell, type RunDirectShellOptions } from "./direct-shell.js"
-export { projectHistory } from "./history.js"
+export { latestCompaction, projectHistory } from "./history.js"
 export {
   evaluatePermissionRules,
   matchPermissionPattern,

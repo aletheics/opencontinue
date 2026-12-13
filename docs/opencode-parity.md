@@ -88,7 +88,10 @@ Legend: **done**, **partial**, **planned**, **out**.
 - **done** create, list, resume, fork, export/import, event replay.
 - **done** rename, delete, archive/unarchive (store, HTTP, CLI).
 - **planned** TUI session actions and live rename notifications.
-- **planned** compaction (manual + auto) and context usage.
+- **done** manual compaction: `/compact`, `opencontinue compact <id>`, and
+  `POST /v1/sessions/:id/compact` append a durable summary marker that later
+  model context replaces older events with.
+- **planned** automatic compaction at a context threshold and context usage.
 - **planned** revert/undo: stage a message boundary and restore the prompt.
 - **planned** title generation.
 - **planned** stats (sessions, tokens, cost, tool success).
@@ -128,7 +131,7 @@ Legend: **done**, **partial**, **planned**, **out**.
   and server entrypoints.
 - **planned** `run` flags `--session`, `--continue`, `--fork`, `--file`,
   `--format json`.
-- **done** `sessions`, `rename`, `archive`, `unarchive`, `delete`.
+- **done** `sessions`, `rename`, `archive`, `unarchive`, `delete`, `compact`.
 - **planned** `models`, `agent list`, `session export/import`, `stats`, `mcp`,
   `auth`.
 - **out** `upgrade`, `service`, `machine`, `pair`, `acp`.
@@ -141,7 +144,8 @@ Legend: **done**, **partial**, **planned**, **out**.
   `POST /v1/sessions/:id/model`, permission `decision` replies.
 - **done** `PATCH /v1/sessions/:id` (title, archived), `DELETE
   /v1/sessions/:id`, and `?archived=1` listing.
-- **planned** models, compaction, revert, stats, config reload.
+- **done** `POST /v1/sessions/:id/compact`.
+- **planned** models, revert, stats, config reload.
 
 ## 4. Delivery order
 
@@ -161,7 +165,8 @@ Each item is one commit-sized slice with tests.
 4. **Tool improvements.** `question` (patch and webfetch done).
 5. **Step limits and retry.** Configurable `steps`, retry classification,
    `session.retry` events.
-6. **Compaction.** Manual `/compact`, auto threshold, summary message.
+6. **Compaction.** Manual `/compact` and summary message (auto threshold
+   pending).
 
 ### P2 — session management
 

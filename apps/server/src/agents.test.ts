@@ -199,6 +199,52 @@ describe("agent API", () => {
     }
   })
 
+  it("compacts a completed session", async () => {
+    const { app, store, tasks } = setup()
+    try {
+      const created = await app.request("/v1/sessions", {
+        method: "POST",
+        headers,
+        body: "{}",
+      })
+      const session = (await created.json()) as { id: string }
+
+      const prompted = await app.request(`/v1/sessions/${session.id}/messages`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ text: "hello" }),
+      })
+      expect(prompted.status).toBe(202)
+      await vi.waitFor(
+        () =>
+          expect(
+            store
+              .events(session.id)
+              .some((event) => event.type === "run.completed"),
+          ).toBe(true),
+        { timeout: 5_000 },
+      )
+
+      const compacted = await app.request(
+        `/v1/sessions/${session.id}/compact`,
+        { method: "POST", headers, body: "{}" },
+      )
+      expect(compacted.status).toBe(200)
+      const body = (await compacted.json()) as {
+        summary: string
+        uptoSeq: number
+      }
+      expect(body.summary).toContain("Echo: hello")
+      expect(
+        store
+          .events(session.id)
+          .find((event) => event.type === "compaction.completed"),
+      ).toMatchObject({ summary: body.summary, uptoSeq: body.uptoSeq })
+    } finally {
+      tasks.close()
+    }
+  })
+
   it("resolves a permission reply with always", async () => {
     const { app, store, contextless, tasks, permissions } = (() => {
       const created = setup()

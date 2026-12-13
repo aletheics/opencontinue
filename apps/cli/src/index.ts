@@ -391,6 +391,22 @@ async function sessionActionCommand(
   }
 }
 
+async function compactCommand(
+  sessionId: string,
+  options: { url?: string; token?: string },
+): Promise<void> {
+  const client = new HttpSessionClient({
+    baseUrl: options.url ?? "http://127.0.0.1:8787",
+    token: options.token ?? process.env.OPENCONTINUE_SERVER_TOKEN,
+  })
+  try {
+    const result = await client.compactSession(sessionId)
+    console.log(`Compacted through event ${result.uptoSeq}.\n\n${result.summary}`)
+  } finally {
+    client.close()
+  }
+}
+
 async function sessionsCommand(options: {
   url?: string
   token?: string
@@ -591,6 +607,15 @@ program
       title: string,
       options: { url?: string; token?: string },
     ) => sessionActionCommand("rename", id, { ...sessionCommandOptions(options), title }),
+  )
+
+program
+  .command("compact <id>")
+  .description("Summarize a session and compact later model context")
+  .option("--url <url>", "Server URL", "http://127.0.0.1:8787")
+  .option("--token <token>", "Bearer token for the server")
+  .action((id: string, options: { url?: string; token?: string }) =>
+    compactCommand(id, sessionCommandOptions(options)),
   )
 
 program

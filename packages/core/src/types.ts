@@ -24,6 +24,12 @@ export type EventDraft =
   | { type: "run.completed"; runId: string }
   | { type: "run.failed"; runId: string; error: string; interrupted?: boolean }
   | {
+      type: "compaction.completed"
+      uptoSeq: number
+      summary: string
+      tokensBefore?: number
+    }
+  | {
       type: "usage"
       runId: string
       inputTokens?: number

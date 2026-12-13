@@ -9,6 +9,7 @@ import {
 } from "@opencontinue/core"
 import {
   AgentsResponse,
+  CompactSessionResponse,
   CreateSessionRequest,
   ForkSessionRequest,
   PermissionDecisionRequest,
@@ -33,6 +34,7 @@ import {
 } from "@opencontinue/providers"
 import {
   BackgroundTaskManager,
+  compactSession,
   composeSystemPrompt,
   DEFAULT_SYSTEM_PROMPT,
   defaultAgent,
@@ -419,6 +421,29 @@ export function createApp(
       if (activeRuns.get(sessionId) === controller) activeRuns.delete(sessionId)
     })
     return c.json({ accepted: true }, 202)
+  })
+
+  app.post("/v1/sessions/:id/compact", async (c) => {
+    const sessionId = c.req.param("id")
+    if (!store.get(sessionId)) return c.json({ error: "session not found" }, 404)
+    if (activeRuns.has(sessionId)) {
+      return c.json({ error: "session is already running" }, 409)
+    }
+
+    const model = selectionOf(store.events(sessionId)).model ?? extras.defaultModel
+    try {
+      const result = await compactSession({
+        store,
+        sessionId,
+        provider: providerFor(model),
+      })
+      return c.json(result satisfies CompactSessionResponse)
+    } catch (error) {
+      return c.json(
+        { error: error instanceof Error ? error.message : String(error) },
+        500,
+      )
+    }
   })
 
   app.post("/v1/sessions/:id/abort", (c) => {

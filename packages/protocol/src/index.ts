@@ -124,6 +124,15 @@ export const SessionEvent = z.discriminatedUnion("type", [
   }),
   z.object({
     ...eventBase,
+    type: z.literal("compaction.completed"),
+    /** Events at or before this sequence are replaced by the summary. */
+    uptoSeq: EventSeq,
+    summary: z.string(),
+    /** Provider-reported tokens in the summarized history, when known. */
+    tokensBefore: z.number().int().nonnegative().optional(),
+  }),
+  z.object({
+    ...eventBase,
     type: z.literal("usage"),
     runId: z.string(),
     inputTokens: z.number().int().nonnegative().optional(),
@@ -243,6 +252,12 @@ export const UpdateSessionRequest = z.object({
   archived: z.boolean().optional(),
 })
 export type UpdateSessionRequest = z.infer<typeof UpdateSessionRequest>
+
+export const CompactSessionResponse = z.object({
+  summary: z.string(),
+  uptoSeq: EventSeq,
+})
+export type CompactSessionResponse = z.infer<typeof CompactSessionResponse>
 
 export const AgentsResponse = z.object({
   agents: z.array(AgentSummary),

@@ -1215,6 +1215,40 @@ export function App({ options }: { options: TuiOptions }) {
         setProviderIndex(initialProviderIndex(preset?.id ?? initial.provider))
         setScreen("provider")
         return true
+      case "/compact": {
+        const client = clientRef.current
+        const sessionId = sessionRef.current
+        if (!client?.compactSession) {
+          appendSystem("Compaction is not available in this transport.")
+          return true
+        }
+        if (!sessionId) {
+          appendSystem("Start a session before compacting.")
+          return true
+        }
+        if (busy) {
+          appendSystem("Wait for the current run to finish, then compact.")
+          return true
+        }
+        appendSystem("Compacting the conversation…")
+        void client
+          .compactSession(sessionId)
+          .then((result) =>
+            appendSystem(
+              [
+                `Compacted through event ${result.uptoSeq}.`,
+                "",
+                result.summary,
+              ].join("\n"),
+            ),
+          )
+          .catch((error) =>
+            appendSystem(
+              `Could not compact: ${error instanceof Error ? error.message : String(error)}`,
+            ),
+          )
+        return true
+      }
       case "/agents": {
         const client = clientRef.current
         if (!client?.listAgents) {

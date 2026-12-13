@@ -94,6 +94,10 @@ export interface OpenContinueClient {
   /** Run a user-typed shell command without a model turn, when supported. */
   runShell?(sessionId: string, command: string): Promise<void>
   abort(sessionId: string): Promise<void>
+  /** Summarize the conversation and compact later model context. */
+  compactSession?(
+    sessionId: string,
+  ): Promise<{ summary: string; uptoSeq: number }>
   resolvePermission(
     sessionId: string,
     requestId: string,
@@ -388,6 +392,15 @@ export class HttpSessionClient implements OpenContinueClient {
       method: "POST",
       body: "{}",
     })
+  }
+
+  async compactSession(
+    sessionId: string,
+  ): Promise<{ summary: string; uptoSeq: number }> {
+    return this.request(
+      `/v1/sessions/${encodeURIComponent(sessionId)}/compact`,
+      { method: "POST", body: "{}" },
+    )
   }
 
   async resolvePermission(
