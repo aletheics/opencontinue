@@ -102,6 +102,7 @@ export function permissionActionForTool(name: string): string {
 export function permissionActionAliases(name: string): string[] {
   const primary = permissionActionForTool(name)
   if (primary === "edit") return ["edit", "write"]
+  if (name === "patch") return ["patch", "edit"]
   if (name === "bash") return ["bash", "shell"]
   if (name === "shell") return ["shell", "bash"]
   return [primary]
@@ -118,6 +119,7 @@ export function permissionResources(name: string, input: unknown): string[] {
       : {}
   const text = (key: string): string | undefined =>
     typeof value[key] === "string" ? (value[key] as string) : undefined
+  if (name === "patch") return patchResources(text("patch"))
   const resource =
     name === "bash" || name === "shell"
       ? text("command")
@@ -129,6 +131,20 @@ export function permissionResources(name: string, input: unknown): string[] {
             ? text("url")
             : undefined
   return resource ? [resource.replace(/\s+/g, " ").trim()] : []
+}
+
+/** File paths named by a unified diff patch. */
+export function patchResources(patch: string | undefined): string[] {
+  if (!patch) return []
+  const paths = new Set<string>()
+  for (const line of patch.split(/\r?\n/)) {
+    const match = /^(?:\+\+\+|---) (?:[ab]\/)?(.+)$/.exec(line)
+    if (!match) continue
+    const value = match[1]!.trim().replace(/^"(.*)"$/, "$1").replace(/^[ab]\//, "")
+    if (!value || value === "/dev/null") continue
+    paths.add(value)
+  }
+  return [...paths]
 }
 
 /** Converts a rule glob (`*`, `?`) into an anchored regular expression. */

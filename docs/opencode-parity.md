@@ -65,7 +65,7 @@ Legend: **done**, **partial**, **planned**, **out**.
 | grep | done | |
 | shell (bash) | done | foreground, background, timeout |
 | todo | done | TUI task panel |
-| patch | planned | multi-file add/update/delete |
+| patch | done | multi-file add/update/rename/delete via unified diff |
 | webfetch | done | http(s), redirects, readable text, timeout, rule-gated |
 | websearch | planned | provider-backed search |
 | question | planned | structured user questions |
@@ -158,7 +158,7 @@ Each item is one commit-sized slice with tests.
 
 ### P1 — core tools and runtime
 
-4. **Tool improvements.** `patch`, `question` (webfetch done).
+4. **Tool improvements.** `question` (patch and webfetch done).
 5. **Step limits and retry.** Configurable `steps`, retry classification,
    `session.retry` events.
 6. **Compaction.** Manual `/compact`, auto threshold, summary message.

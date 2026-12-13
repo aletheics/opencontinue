@@ -9,6 +9,8 @@ import {
   isHighRiskCommand,
   matchPermissionPattern,
   normalizePermissionMode,
+  patchResources,
+  permissionActionAliases,
   permissionActionForTool,
   permissionDetail,
   permissionResources,
@@ -335,6 +337,25 @@ describe("permission rules", () => {
     ])
     expect(permissionResources("read", { path: "a.txt" })).toEqual(["a.txt"])
     expect(permissionResources("todo", { todos: [] })).toEqual([])
+    expect(permissionActionAliases("patch")).toEqual(["patch", "edit"])
+  })
+
+  it("reads paths from a patch for rule evaluation", () => {
+    const patch = [
+      "--- a/src/a.ts",
+      "+++ b/src/a.ts",
+      "@@ -1 +1 @@",
+      "-a",
+      "+b",
+      "--- /dev/null",
+      "+++ b/src/b.ts",
+      "@@ -0,0 +1 @@",
+      "+b",
+    ].join("\n")
+    expect(patchResources(patch)).toEqual(["src/a.ts", "src/b.ts"])
+    expect(
+      permissionResources("patch", { patch }),
+    ).toEqual(["src/a.ts", "src/b.ts"])
   })
 
   it("applies project rules before mode defaults", async () => {

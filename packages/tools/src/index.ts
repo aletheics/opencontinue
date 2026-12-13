@@ -3,7 +3,7 @@ import { promises as fs } from "node:fs"
 import path from "node:path"
 
 import type { ToolDefinition } from "@opencontinue/providers"
-import { createTwoFilesPatch } from "diff"
+import { applyPatch, createTwoFilesPatch, parsePatch } from "diff"
 import { z } from "zod"
 import { zodToJsonSchema } from "zod-to-json-schema"
 
@@ -454,6 +454,152 @@ const bashInput = z.object({
     ),
 })
 
+const patchInput = z.object({
+  patch: z
+    .string()
+    .min(1)
+    .describe(
+      "Unified diff or git patch text. Use --- /dev/null for new files and +++ /dev/null for deletions.",
+    ),
+})
+
+function patchPath(name: string | undefined): string | undefined {
+  if (!name) return undefined
+  const trimmed = name.trim()
+  if (trimmed === "/dev/null") return undefined
+  const unquoted = trimmed.startsWith('"') && trimmed.endsWith('"')
+    ? trimmed.slice(1, -1)
+    : trimmed
+  return unquoted.replace(/^[ab]\//, "")
+}
+
+/** Paths named by a unified diff, used for permission resources and previews. */
+export function patchPaths(patch: string): string[] {
+  const paths = new Set<string>()
+  for (const line of patch.split(/\r?\n/)) {
+    const match = /^(?:\+\+\+|---) (?:[ab]\/)?(.+?)(?:\t.*)?$/.exec(line)
+    if (!match) continue
+    const value = match[1]!.trim()
+    if (!value || value === "/dev/null") continue
+    paths.add(value.replace(/^"(.*)"$/, "$1").replace(/^[ab]\//, ""))
+  }
+  return [...paths]
+}
+
+type PatchPlan = {
+  target: string
+  content: string | null
+  remove?: string
+}
+
+export const patchTool: Tool = {
+  name: "patch",
+  description:
+    "Apply a unified diff or git patch to the workspace. Supports creating, updating, renaming, and deleting files. Prefer edit for a single small replacement.",
+  capability: "write",
+  input: patchInput,
+  async preview(raw) {
+    const { patch } = patchInput.parse(raw)
+    const paths = patchPaths(patch)
+    return {
+      detail: paths.length ? paths.join(", ") : "patch",
+      diff: patch,
+    }
+  },
+  async execute(raw, context) {
+    const { patch } = patchInput.parse(raw)
+    let files
+    try {
+      files = parsePatch(patch)
+    } catch (error) {
+      throw new Error(
+        `Invalid patch: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+    if (files.length === 0) throw new Error("Patch contains no files")
+
+    const plans: PatchPlan[] = []
+    for (const file of files) {
+      const oldPath = patchPath(file.oldFileName)
+      const newPath = patchPath(file.newFileName)
+      if (!oldPath && !newPath) continue
+      const target = newPath ?? oldPath!
+
+      let source = ""
+      if (oldPath) {
+        try {
+          source = await fs.readFile(
+            await resolveInside(context.workspace, oldPath),
+            "utf8",
+          )
+        } catch (error) {
+          if (!missingFile(error)) throw error
+          throw new Error(`File not found for patch: ${oldPath}`)
+        }
+      }
+
+      let applied: string | false
+      try {
+        applied = applyPatch(source, file)
+      } catch (error) {
+        throw new Error(
+          `Patch does not apply to ${target}: ${error instanceof Error ? error.message : String(error)}`,
+        )
+      }
+      if (applied === false) {
+        throw new Error(`Patch does not apply to ${target}`)
+      }
+      const content = applied
+
+      if (!newPath) {
+        if (content.length > 0) {
+          throw new Error(`Deletion patch leaves content in ${target}`)
+        }
+        plans.push({ target, content: null })
+        continue
+      }
+
+      plans.push({
+        target,
+        content,
+        ...(oldPath && oldPath !== newPath ? { remove: oldPath } : {}),
+      })
+    }
+    if (plans.length === 0) throw new Error("Patch contains no files")
+
+    // Apply only after every file patch has been validated, so a bad hunk
+    // cannot leave the workspace half-patched.
+    let created = 0
+    let updated = 0
+    let deleted = 0
+    for (const plan of plans) {
+      const absolute = await resolveInside(context.workspace, plan.target)
+      if (plan.content === null) {
+        await fs.unlink(absolute)
+        deleted++
+        continue
+      }
+      const existed = await fs
+        .stat(absolute)
+        .then((stat) => stat.isFile())
+        .catch(() => false)
+      await fs.mkdir(path.dirname(absolute), { recursive: true })
+      await fs.writeFile(absolute, plan.content, "utf8")
+      if (existed) updated++
+      else created++
+      if (plan.remove) {
+        await fs.unlink(await resolveInside(context.workspace, plan.remove))
+        deleted++
+      }
+    }
+
+    return {
+      output: `Applied patch: ${created} created, ${updated} updated, ${deleted} deleted`,
+      diff: patch,
+    }
+  },
+}
+
 const todoStatus = z.enum(["pending", "in_progress", "completed"])
 
 const todoInput = z.object({
@@ -686,6 +832,7 @@ export class ToolRegistry {
       grepTool,
       bashTool,
       webfetchTool,
+      patchTool,
       todoTool,
     ],
   ) {
