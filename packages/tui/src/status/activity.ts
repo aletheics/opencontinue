@@ -52,6 +52,7 @@ export function progressState(
 export function toolActivityLabel(
   tool: Pick<ToolTimelineItem, "name">,
 ): string {
+  if (tool.name.startsWith("mcp__")) return "Calling MCP tool"
   switch (tool.name) {
     case "read":
       return "Reading files"

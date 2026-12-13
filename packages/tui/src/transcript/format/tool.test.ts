@@ -24,6 +24,12 @@ describe("tool formatting", () => {
     expect(toolHeaderLines(tool({ name: "edit", input: { path: "src/app.ts" } }), 60)).toEqual([
       "● Update(src/app.ts)",
     ])
+    expect(
+      toolHeaderLines(
+        tool({ name: "mcp__files__read", input: { text: "hi" } }),
+        80,
+      ),
+    ).toEqual(['● mcp__files__read({"text":"hi"})'])
   })
 
   it("collapses output until expanded", () => {

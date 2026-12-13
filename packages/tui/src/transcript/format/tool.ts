@@ -17,6 +17,7 @@ const DISPLAY_NAMES: Record<string, string> = {
 
 export function toolDisplayName(name: string): string {
   if (DISPLAY_NAMES[name]) return DISPLAY_NAMES[name]
+  if (name.startsWith("mcp__")) return name
   return name.length > 0 ? `${name[0]?.toUpperCase() ?? ""}${name.slice(1)}` : name
 }
 

@@ -36,6 +36,9 @@ describe("activity state", () => {
     expect(toolActivityLabel({ name: "grep" })).toBe("Searching files")
     expect(toolActivityLabel({ name: "edit" })).toBe("Editing")
     expect(toolActivityLabel({ name: "bash" })).toBe("Running command")
+    expect(toolActivityLabel({ name: "mcp__files__read" })).toBe(
+      "Calling MCP tool",
+    )
     expect(
       activityLabel({ hasText: false, todoLabel: "Tracing login flow" }),
     ).toBe("Tracing login flow")
