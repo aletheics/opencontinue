@@ -1,6 +1,7 @@
 import type { SessionEvent } from "@opencontinue/protocol"
 import { describe, expect, it } from "vitest"
 
+import { timelineLines } from "./transcript/format/lines.js"
 import { timelineFromEvents, toolLabel, type ToolTimelineItem } from "./timeline.js"
 
 const base = { sessionId: "session", at: "2026-01-01T00:00:00.000Z" }
@@ -80,6 +81,19 @@ describe("timeline", () => {
       durationMs: 3000,
       text: "Read the failing test first.",
     })
+
+    const collapsed = timelineLines(timeline, 80, false)
+    expect(collapsed.some((line) => line.text.includes("Thought for 3s"))).toBe(
+      true,
+    )
+    expect(
+      collapsed.some((line) => line.text.includes("Read the failing test")),
+    ).toBe(false)
+
+    const expanded = timelineLines(timeline, 80, true)
+    expect(
+      expanded.some((line) => line.text.includes("Read the failing test first.")),
+    ).toBe(true)
   })
 
   it("keeps tool diffs and token usage", () => {
