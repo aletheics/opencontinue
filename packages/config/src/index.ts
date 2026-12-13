@@ -112,6 +112,16 @@ export function saveAuthConfig(auth: AuthConfig): void {
   writeJson(authPath(), merged)
 }
 
+/** Remove one provider's stored key without disturbing the others. */
+export function removeAuthKey(provider: string): boolean {
+  const current = loadAuthConfig()
+  if (!current.keys?.[provider]) return false
+  const keys = { ...current.keys }
+  delete keys[provider]
+  writeJson(authPath(), { ...current, keys })
+  return true
+}
+
 /**
  * Precedence: environment > ~/.opencontinue/config.json + auth.json.
  * Environment variables remain the CI and container path.

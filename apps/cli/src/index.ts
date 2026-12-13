@@ -6,14 +6,24 @@ import { createInterface } from "node:readline/promises"
 import { Command } from "commander"
 
 import { HttpSessionClient } from "@opencontinue/client"
-import { resolveProviderSettings } from "@opencontinue/config"
+import {
+  loadAuthConfig,
+  removeAuthKey,
+  resolveProviderSettings,
+  saveAuthConfig,
+  saveProviderConfig,
+} from "@opencontinue/config"
 import { createSessionStore } from "@opencontinue/core"
 import type {
   PermissionMode,
   SessionEvent,
   SessionExport,
 } from "@opencontinue/protocol"
-import { createProvider } from "@opencontinue/providers"
+import {
+  createProvider,
+  listModels,
+  PROVIDER_PRESETS,
+} from "@opencontinue/providers"
 import { closeServer, startServer } from "@opencontinue/server"
 
 import {
@@ -396,6 +406,162 @@ async function sessionActionCommand(
   }
 }
 
+function normalizeProviderId(id: string): string {
+  return id === "anthropic" ? "claude" : id
+}
+
+function maskKey(key: string): string {
+  if (key.length <= 8) return "*".repeat(key.length)
+  return `${key.slice(0, 4)}…${key.slice(-4)}`
+}
+
+async function authListCommand(options: { json?: boolean }): Promise<void> {
+  const auth = loadAuthConfig()
+  const entries = Object.entries(auth.keys ?? {})
+  if (options.json) {
+    console.log(
+      JSON.stringify(
+        {
+          providers: entries.map(([provider]) => provider),
+          defaultKey: auth.apiKey ? true : false,
+        },
+        null,
+        2,
+      ),
+    )
+    return
+  }
+  if (entries.length === 0 && !auth.apiKey) {
+    console.log(
+      "No credentials stored. Run `opencontinue auth login <provider>`.",
+    )
+    return
+  }
+  for (const [provider, key] of entries) {
+    console.log(`${provider.padEnd(18)} ${maskKey(key)}`)
+  }
+  if (auth.apiKey) console.log(`${"default".padEnd(18)} ${maskKey(auth.apiKey)}`)
+}
+
+async function authLoginCommand(
+  providerInput: string | undefined,
+  options: {
+    key?: string
+    baseUrl?: string
+    model?: string
+    force?: boolean
+  },
+): Promise<void> {
+  let provider = providerInput
+  if (!provider) {
+    if (!process.stdin.isTTY) {
+      throw new Error("Provider is required. Use `auth login <provider>`.")
+    }
+    const rl = createInterface({ input: process.stdin, output: process.stdout })
+    try {
+      console.log(
+        `Providers: ${PROVIDER_PRESETS.map((item) => item.id).join(", ")}`,
+      )
+      provider = (await rl.question("Provider: ")).trim()
+    } finally {
+      rl.close()
+    }
+  }
+  if (!provider) throw new Error("Provider is required.")
+  const id = normalizeProviderId(provider)
+  const preset = PROVIDER_PRESETS.find((item) => item.id === id)
+  if (!preset) {
+    throw new Error(
+      `Unknown provider: ${provider}. Known: ${PROVIDER_PRESETS.map((item) => item.id).join(", ")}`,
+    )
+  }
+
+  let key = options.key?.trim() ?? ""
+  if (!key && preset.needsKey) {
+    if (!process.stdin.isTTY) {
+      throw new Error(`--key is required for ${id} in non-interactive mode.`)
+    }
+    const rl = createInterface({ input: process.stdin, output: process.stdout })
+    try {
+      key = (await rl.question(`${preset.label} API key: `)).trim()
+    } finally {
+      rl.close()
+    }
+  }
+  if (preset.needsKey && !key) throw new Error(`${id} requires an API key.`)
+
+  const baseUrl = options.baseUrl ?? preset.baseUrl
+  const model = options.model ?? preset.defaultModel
+  const settings = {
+    provider: id,
+    ...(baseUrl === undefined ? {} : { baseUrl }),
+    ...(model === undefined ? {} : { model }),
+    ...(key ? { apiKey: key } : {}),
+  }
+
+  if (!options.force) {
+    try {
+      const listed = await listModels(settings)
+      console.log(
+        `Verified ${id}: ${listed.length} model${listed.length === 1 ? "" : "s"}.`,
+      )
+    } catch (error) {
+      throw new Error(
+        `Could not verify ${id}: ${error instanceof Error ? error.message : String(error)}. Use --force to save anyway.`,
+      )
+    }
+  }
+
+  saveProviderConfig({
+    provider: id,
+    ...(baseUrl === undefined ? {} : { baseUrl }),
+    ...(model === undefined ? {} : { model }),
+  })
+  if (key) saveAuthConfig({ keys: { [id]: key } })
+  console.log(`Saved credentials for ${id}.`)
+}
+
+function authLogoutCommand(providerInput: string | undefined): void {
+  if (!providerInput) {
+    throw new Error("Provider is required. Use `auth logout <provider>`.")
+  }
+  const id = normalizeProviderId(providerInput)
+  console.log(
+    removeAuthKey(id)
+      ? `Removed the stored key for ${id}.`
+      : `No stored key for ${id}.`,
+  )
+}
+
+async function modelsCommand(
+  providerInput: string | undefined,
+  options: { json?: boolean },
+): Promise<void> {
+  let settings = resolveProviderSettings()
+  if (providerInput) {
+    const id = normalizeProviderId(providerInput)
+    const preset = PROVIDER_PRESETS.find((item) => item.id === id)
+    const auth = loadAuthConfig()
+    settings = {
+      provider: id,
+      ...(preset?.baseUrl === undefined ? {} : { baseUrl: preset.baseUrl }),
+      ...(preset?.defaultModel === undefined
+        ? {}
+        : { model: preset.defaultModel }),
+      ...(auth.keys?.[id] ?? auth.apiKey
+        ? { apiKey: auth.keys?.[id] ?? auth.apiKey }
+        : {}),
+    }
+  }
+
+  const listed = await listModels(settings)
+  if (options.json) {
+    console.log(JSON.stringify({ provider: settings.provider, models: listed }, null, 2))
+    return
+  }
+  for (const model of listed) console.log(model)
+}
+
 async function readStdin(): Promise<string> {
   const chunks: Buffer[] = []
   for await (const chunk of process.stdin) {
@@ -584,6 +750,48 @@ program
   .command("config")
   .description("Show provider configuration")
   .action(configCommand)
+
+program
+  .command("models [provider]")
+  .description("List models for the configured or named provider")
+  .option("--json", "Print machine-readable output")
+  .action((provider: string | undefined, options: { json?: boolean }) =>
+    modelsCommand(provider, options),
+  )
+
+const auth = program
+  .command("auth")
+  .description("Manage provider credentials")
+
+auth
+  .command("list")
+  .description("List stored provider credentials")
+  .option("--json", "Print machine-readable output")
+  .action((options: { json?: boolean }) => authListCommand(options))
+
+auth
+  .command("login [provider]")
+  .description("Store and verify a provider API key")
+  .option("--key <key>", "API key")
+  .option("--base-url <url>", "Provider base URL")
+  .option("--model <model>", "Default model")
+  .option("--force", "Save without verifying the key")
+  .action(
+    (
+      provider: string | undefined,
+      options: {
+        key?: string
+        baseUrl?: string
+        model?: string
+        force?: boolean
+      },
+    ) => authLoginCommand(provider, options),
+  )
+
+auth
+  .command("logout [provider]")
+  .description("Remove a stored provider API key")
+  .action((provider: string | undefined) => authLogoutCommand(provider))
 
 program
   .command("import <source>")

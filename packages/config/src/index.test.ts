@@ -9,6 +9,7 @@ import {
   configPath,
   loadAuthConfig,
   loadProviderConfig,
+  removeAuthKey,
   resolveProviderSettings,
   saveAuthConfig,
   saveProviderConfig,
@@ -117,6 +118,13 @@ describe("config", () => {
       baseUrl: "https://api.openai.com/v1",
       model: "gpt-6.2",
     })
+  })
+
+  it("removes one provider key and keeps the rest", () => {
+    saveAuthConfig({ keys: { deepseek: "deep-key", openai: "open-key" } })
+    expect(removeAuthKey("deepseek")).toBe(true)
+    expect(loadAuthConfig().keys).toEqual({ openai: "open-key" })
+    expect(removeAuthKey("missing")).toBe(false)
   })
 
   it("persists and resolves the permission mode", () => {

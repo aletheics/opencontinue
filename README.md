@@ -61,7 +61,7 @@ OPENCONTINUE_MODEL=gpt-6.2
 
 Run `opencontinue` or `onc` from any project folder; it uses that directory as the workspace. The launcher never pins itself to the repository root. Set `OPENCONTINUE_WORKSPACE` to override it explicitly. While the TUI runs, the terminal tab is titled `◈ OpenContinue · <folder>`; set `OPENCONTINUE_NO_TITLE=1` to leave the terminal title alone.
 
-`opencontinue` starts the inline TUI in a Claude Code-style terminal layout: enter your API key, choose a model, and chat. Completed output stays in terminal scrollback; `>` is the prompt, `⏺` opens an assistant message, `●` marks a tool call with `⎿` output lines, `✻` shows the running spinner, and the status line always shows the branch and active mode: `main · ▸▸ manual mode` (default), `▸▸ plan mode`, or `▸▸ auto mode on`. Provider-reported tokens appear on the activity line after 30 seconds, in the same place as Claude Code's runtime readout. `shift+tab` cycles modes, `!command` runs a shell command without the model, `ctrl+t` toggles the model task list, `ctrl+b` backgrounds the running command or opens background shell tasks, `ctrl+s` stashes or restores a draft, `?` opens help, `/resume` switches sessions, `/diff` opens the working-tree patch viewer, `/tasks` lists background commands, `/stash` opens stashed prompts, `/compact` summarizes history to free context, `/undo` restores the last prompt and hides that turn, `/skills` lists discovered skills, `/model provider/model` switches a remote session's model, `/usage` reports provider token totals, `/checkpoints` lists run boundaries, `/rewind` forks the conversation from a checkpoint (working tree unchanged), `/permissions` shows the effective allow/ask/deny rules, `/tui fullscreen` switches to the alternate-screen renderer (`PgUp`/`PgDn` scroll, `/tui default` returns to inline), `@` completes workspace files, `ctrl+r` searches input history, and `ctrl+o` opens the expanded transcript. Multi-step work gets a model-maintained task panel above the prompt; each run ends with changed-file/command evidence and a `◆ Checkpoint saved` notice.
+`opencontinue` starts the inline TUI in a Claude Code-style terminal layout: enter your API key, choose a model, and chat. Completed output stays in terminal scrollback; `>` is the prompt, `⏺` opens an assistant message, `●` marks a tool call with `⎿` output lines, `✻` shows the running spinner, and the status line always shows the branch and active mode: `main · ▸▸ manual mode` (default), `▸▸ plan mode`, or `▸▸ auto mode on`. Provider-reported tokens appear on the activity line after 30 seconds, in the same place as Claude Code's runtime readout. `shift+tab` cycles modes, `!command` runs a shell command without the model, `ctrl+t` toggles the model task list, `ctrl+b` backgrounds the running command or opens background shell tasks, `ctrl+s` stashes or restores a draft, `?` opens help, `/resume` switches sessions, `/diff` opens the working-tree patch viewer, `/tasks` lists background commands, `/stash` opens stashed prompts, `/new` starts a fresh session, `/login`/`/logout` manage the provider key, `/compact` summarizes history to free context, `/undo` restores the last prompt and hides that turn, `/skills` lists discovered skills, `/model provider/model` switches a remote session's model, `/usage` reports provider token totals, `/checkpoints` lists run boundaries, `/rewind` forks the conversation from a checkpoint (working tree unchanged), `/permissions` shows the effective allow/ask/deny rules, `/tui fullscreen` switches to the alternate-screen renderer (`PgUp`/`PgDn` scroll, `/tui default` returns to inline), `@` completes workspace files, `ctrl+r` searches input history, and `ctrl+o` opens the expanded transcript. Multi-step work gets a model-maintained task panel above the prompt; each run ends with changed-file/command evidence and a `◆ Checkpoint saved` notice.
 
 ```bash
 opencontinue                    # TUI
@@ -69,9 +69,15 @@ onc                             # same, shorter
 opencontinue --auto -p "fix tests"
 opencontinue --url http://127.0.0.1:8787 --token <token>   # attach to a server
 opencontinue --plan -p "review"
+opencontinue auth login deepseek --key <key>  # store and verify a key
+opencontinue auth list
+opencontinue auth logout deepseek
+opencontinue models [provider]                # list provider models
 opencontinue check --base main
 opencontinue serve --port 8787
 ```
+
+If the saved key is rejected (401), the TUI no longer dead-ends on the model list: a saved provider/model starts chat directly, and an explicit provider selection opens the key screen with the error so you can enter a new key (Esc returns to the provider list). `opencontinue auth login <provider>` verifies the key before saving; add `--force` to save without a network check.
 
 Flags: `--auto`, `--plan`, `--readonly` (alias for `--plan`), `--fullscreen`, `--resume <id>`, `--url <url>`, `--token <token>`, `--port <port>`.
 

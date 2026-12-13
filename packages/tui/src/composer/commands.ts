@@ -6,8 +6,12 @@ export type SlashCommand = {
 export const SLASH_COMMANDS: SlashCommand[] = [
   { name: "/help", description: "show commands" },
   { name: "/clear", description: "new session" },
+  { name: "/new", description: "new session" },
   { name: "/model", description: "change model" },
+  { name: "/models", description: "list models" },
   { name: "/provider", description: "change provider" },
+  { name: "/login", description: "choose a provider and enter a key" },
+  { name: "/logout", description: "remove the stored key for this provider" },
   { name: "/agent", description: "select an agent (build, plan, or custom)" },
   { name: "/agents", description: "list agents" },
   { name: "/compact", description: "summarize history to free context" },

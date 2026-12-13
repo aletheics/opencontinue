@@ -49,11 +49,17 @@ async function ready(lastFrame: () => string | undefined): Promise<void> {
 
 async function fakeProvider(
   models: string[] = ["gpt-6.2"],
+  options: { modelsStatus?: number } = {},
 ): Promise<{ server: http.Server; url: string }> {
   const server = http.createServer((request, response) => {
     if (request.url === "/v1/models") {
-      response.writeHead(200, { "content-type": "application/json" })
-      response.end(JSON.stringify({ data: models.map((id) => ({ id })) }))
+      const status = options.modelsStatus ?? 200
+      response.writeHead(status, { "content-type": "application/json" })
+      response.end(
+        status === 200
+          ? JSON.stringify({ data: models.map((id) => ({ id })) })
+          : JSON.stringify({ error: { message: "Authentication Fails: invalid key" } }),
+      )
       return
     }
 
@@ -749,6 +755,65 @@ describe("TUI", () => {
 
     unmount()
   })
+
+  it("starts chat with a saved model even when model listing is unauthorized", async () => {
+    const { server, url } = await fakeProvider(["gpt-6.2"], {
+      modelsStatus: 401,
+    })
+    saveProviderConfig({
+      provider: "openai",
+      baseUrl: url,
+      model: "gpt-6.2",
+    })
+    saveAuthConfig({ keys: { openai: "stale-key" } })
+
+    const { stdin, lastFrame, frames, unmount } = render(<App options={{}} />)
+    try {
+      await ready(lastFrame)
+      expect(output(frames)).not.toContain("Model list failed")
+
+      stdin.write("hello")
+      await vi.waitFor(() => expect(lastFrame()).toContain("> hello"))
+      stdin.write("\r")
+      await vi.waitFor(
+        () => expect(output(frames)).toContain("hello from tui"),
+        { timeout: 5000 },
+      )
+    } finally {
+      unmount()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }, 20000)
+
+  it("lets the user replace a rejected key instead of trapping them", async () => {
+    const { server, url } = await fakeProvider(["gpt-6.2"], {
+      modelsStatus: 401,
+    })
+    // No saved model means the provider picker is shown first.
+    saveProviderConfig({ provider: "openai", baseUrl: url })
+    saveAuthConfig({ keys: { openai: "stale-key" } })
+
+    const { stdin, lastFrame, unmount } = render(<App options={{}} />)
+    try {
+      await vi.waitFor(() =>
+        expect(lastFrame() ?? "").toContain("Select a provider"),
+      )
+      stdin.write("\r")
+      await vi.waitFor(
+        () => expect(lastFrame() ?? "").toContain("API key"),
+        { timeout: 5000 },
+      )
+      expect(lastFrame()).toContain("Authentication Fails: invalid key")
+
+      stdin.write("\u001b")
+      await vi.waitFor(() =>
+        expect(lastFrame() ?? "").toContain("Select a provider"),
+      )
+    } finally {
+      unmount()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }, 20000)
 
   it("asks for the selected provider's key", async () => {
     saveProviderConfig({ provider: "deepseek" })

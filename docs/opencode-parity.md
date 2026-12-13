@@ -52,7 +52,9 @@ Legend: **done**, **partial**, **planned**, **out**.
 - **done** agent and model selection stored as `agent.selected` and
   `model.selected` events; `/v1/agents`, `/agent`, and `/agents` in the TUI.
 - **done** `provider/model` switching for a live server session (`/model
-  provider/model`), model listing (`/v1/models`, `/model`).
+  provider/model`), model listing (`/v1/models`, `/model`), key login and
+  verification (`auth login`, `/login`), logout (`auth logout`, `/logout`),
+  and recoverable 401 handling in the TUI.
 - **planned** model catalog with context limit, cost, and reasoning variants.
 
 ### 3.2 Tools
@@ -135,9 +137,9 @@ Legend: **done**, **partial**, **planned**, **out**.
   and server entrypoints.
 - **planned** `run` flags `--session`, `--continue`, `--fork`, `--file`,
   `--format json`.
-- **done** `sessions`, `rename`, `archive`, `unarchive`, `delete`, `compact`,
-  `export`, `import`.
-- **planned** `models`, `agent list`, `stats`, `mcp`, `auth`.
+- **done** `session <list|export|import|rename|undo|compact|archive|unarchive|delete>`,
+  `auth <list|login|logout>`, and `models [provider]`.
+- **planned** `agent list`, `stats`, `mcp`.
 - **out** `upgrade`, `service`, `machine`, `pair`, `acp`.
 
 ### 3.9 Server API

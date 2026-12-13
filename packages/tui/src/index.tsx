@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 
 import {
   loadAuthConfig,
+  removeAuthKey,
   resolveProviderSettings,
   saveAuthConfig,
   saveProviderConfig,
@@ -203,6 +204,11 @@ export function App({ options }: { options: TuiOptions }) {
   const [screen, setScreen] = useState<Screen>(() =>
     options.url || autoStart ? "loading" : "provider",
   )
+  // A saved provider/model starts chat immediately; listing models is only
+  // needed when the user explicitly picks a provider.
+  const skipInitialListRef = useRef(autoStart)
+  const [authError, setAuthError] = useState<string | null>(null)
+  const errorReturnRef = useRef<"provider" | "key">("provider")
   const [providerIndex, setProviderIndex] = useState(() => initialProviderIndex(initial.provider))
   const [providerQuery, setProviderQuery] = useState("")
   const [preset, setPreset] = useState<ProviderPreset | null>(null)
@@ -480,13 +486,22 @@ export function App({ options }: { options: TuiOptions }) {
 
   useEffect(() => {
     if (screen !== "loading" || !preset) return
+    if (skipInitialListRef.current) {
+      skipInitialListRef.current = false
+      return
+    }
     let cancelled = false
 
     void (async () => {
-      try {
-        const resolvedBase = baseUrl || preset.baseUrl
-        if (!resolvedBase) throw new Error("Base URL is required.")
+      const resolvedBase = baseUrl || preset.baseUrl
+      if (!resolvedBase) {
+        setError("Base URL is required.")
+        errorReturnRef.current = "provider"
+        setScreen("error")
+        return
+      }
 
+      try {
         const settings = {
           provider: preset.id,
           baseUrl: resolvedBase,
@@ -504,10 +519,36 @@ export function App({ options }: { options: TuiOptions }) {
         setModels(sorted)
         setModelIndex(preferred)
         setModel(sorted[preferred]!)
+        setAuthError(null)
         setScreen("models")
       } catch (cause) {
         if (cancelled) return
-        setError(cause instanceof Error ? cause.message : String(cause))
+        const message = cause instanceof Error ? cause.message : String(cause)
+        const authFailure = /401|403|authenticat|unauthor|invalid.*key|api key/i.test(message)
+        if (authFailure) {
+          setAuthError(message)
+          setError(message)
+          errorReturnRef.current = "key"
+          // Let the user replace the rejected key instead of dead-ending.
+          setKeyInput("")
+          setScreen("key")
+          return
+        }
+
+        // A network or catalog failure should not block the configured model.
+        const fallback = preset.defaultModel ?? initial.model
+        if (fallback) {
+          setModels([fallback])
+          setModelIndex(0)
+          setModel(fallback)
+          setError("")
+          setAuthError(null)
+          setScreen("models")
+          return
+        }
+
+        setError(message)
+        errorReturnRef.current = "provider"
         setScreen("error")
       }
     })()
@@ -537,6 +578,8 @@ export function App({ options }: { options: TuiOptions }) {
     setBaseUrl(nextBaseUrl)
     setKeyInput("")
     setBaseInput(nextBaseUrl)
+    setAuthError(null)
+    skipInitialListRef.current = false
 
     if (selected.needsKey && !savedKey) setScreen("key")
     else if (selected.askBaseUrl) setScreen("baseurl")
@@ -549,6 +592,7 @@ export function App({ options }: { options: TuiOptions }) {
     if (!key) return
     saveAuthConfig({ keys: { [preset.id]: key } })
     setApiKey(key)
+    setAuthError(null)
     setScreen(preset.askBaseUrl ? "baseurl" : "loading")
   }
 
@@ -1184,6 +1228,17 @@ export function App({ options }: { options: TuiOptions }) {
 
   const handleCommand = (text: string): boolean => {
     const name = text.split(/\s+/)[0]
+    if (name === "/new") {
+      clearSession()
+      return true
+    }
+    if (name === "/models") {
+      return handleCommand(`/model${text.slice("/models".length)}`)
+    }
+    if (name === "/quit" || name === "/q" || name === ":q") {
+      exit()
+      return true
+    }
     switch (name) {
       case "/help":
         appendSystem(formatHelpText(projectSlashCommands))
@@ -1253,6 +1308,7 @@ export function App({ options }: { options: TuiOptions }) {
         }
         return true
       }
+      case "/login":
       case "/provider":
         if (options.url) {
           appendSystem("Model and provider are managed by the remote server.")
@@ -1262,6 +1318,25 @@ export function App({ options }: { options: TuiOptions }) {
         setProviderIndex(initialProviderIndex(preset?.id ?? initial.provider))
         setScreen("provider")
         return true
+      case "/logout": {
+        if (options.url) {
+          appendSystem("Credentials are managed by the remote server.")
+          return true
+        }
+        const providerId = preset?.id ?? initial.provider
+        if (!providerId) {
+          appendSystem("Choose a provider first with /provider.")
+          return true
+        }
+        const removed = removeAuthKey(providerId)
+        setApiKey("")
+        appendSystem(
+          removed
+            ? `Removed the stored key for ${providerId}. Use /provider to enter a new one.`
+            : `No stored key for ${providerId}.`,
+        )
+        return true
+      }
       case "/compact": {
         const client = clientRef.current
         const sessionId = sessionRef.current
@@ -1845,6 +1920,37 @@ export function App({ options }: { options: TuiOptions }) {
       return
     }
 
+    if (screen === "error") {
+      if (key.return) {
+        setScreen(preset ? "loading" : "provider")
+      } else if (key.escape) {
+        if (errorReturnRef.current === "key" && preset) {
+          setAuthError(error)
+          setKeyInput("")
+          setScreen("key")
+        } else {
+          setScreen("provider")
+        }
+      }
+      return
+    }
+
+    if (screen === "key") {
+      if (key.escape) {
+        setAuthError(null)
+        setKeyInput("")
+        setScreen("provider")
+      }
+      return
+    }
+
+    if (screen === "baseurl") {
+      if (key.escape) {
+        setScreen(preset?.needsKey ? "key" : "provider")
+      }
+      return
+    }
+
     if (screen === "provider") {
       if (key.escape) {
         if (providerQuery) {
@@ -1878,6 +1984,10 @@ export function App({ options }: { options: TuiOptions }) {
           setModelIndex(Math.max(0, models.indexOf(model)))
         } else if (clientRef.current) {
           setScreen("chat")
+        } else {
+          // No session yet: return to the provider picker instead of trapping
+          // the user on the model list.
+          setScreen("provider")
         }
       } else if (key.backspace || key.delete) {
         setModelQuery((query) => query.slice(0, -1))
@@ -2405,6 +2515,11 @@ export function App({ options }: { options: TuiOptions }) {
           <Text bold wrap="truncate">
             {preset?.label} API key
           </Text>
+          {authError ? (
+            <Text color={theme.danger} wrap="truncate">
+              {authError}
+            </Text>
+          ) : null}
           <Box marginTop={1} width={Math.max(10, columns - 4)}>
             <Text color={theme.assistant}>&gt; </Text>
             <TextInput value={keyInput} onChange={setKeyInput} mask="*" onSubmit={submitKey} />
@@ -2472,7 +2587,7 @@ export function App({ options }: { options: TuiOptions }) {
             {error}
           </Text>
           <Text dimColor wrap="truncate">
-            Ctrl+C to exit.
+            Enter retry · Esc change {errorReturnRef.current === "key" ? "API key" : "provider"} · Ctrl+C exit
           </Text>
         </>
       )
