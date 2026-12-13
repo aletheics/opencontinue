@@ -229,7 +229,11 @@ describe("loadProjectConfig", () => {
               args: ["-y", "some-mcp"],
             },
             disabled: { command: "node", enabled: false },
-            remote: { type: "remote", url: "https://example.com/mcp" },
+            remote: {
+              type: "remote",
+              url: "https://example.com/mcp",
+              headers: { Authorization: "Bearer x" },
+            },
           },
         },
       }),
@@ -239,6 +243,7 @@ describe("loadProjectConfig", () => {
     expect(config.mcp).toEqual([
       {
         name: "files",
+        transport: "stdio",
         command: "node",
         args: ["server.js"],
         env: { TOKEN: "x" },
@@ -246,8 +251,15 @@ describe("loadProjectConfig", () => {
       },
       {
         name: "shorthand",
+        transport: "stdio",
         command: "npx",
         args: ["-y", "some-mcp"],
+      },
+      {
+        name: "remote",
+        transport: "http",
+        url: "https://example.com/mcp",
+        headers: { Authorization: "Bearer x" },
       },
     ])
   })

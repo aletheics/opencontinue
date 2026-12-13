@@ -38,10 +38,15 @@ export type CommandConfig = {
 
 export type McpServerConfig = {
   name: string
-  command: string
-  args: string[]
+  /** Inferred from `url`: HTTP when set, stdio otherwise. */
+  transport?: "stdio" | "http"
+  command?: string
+  args?: string[]
   env?: Record<string, string>
   cwd?: string
+  /** Streamable HTTP endpoint for remote servers. */
+  url?: string
+  headers?: Record<string, string>
   timeoutMs?: number
 }
 
@@ -183,12 +188,32 @@ function parseMcp(value: unknown): McpServerConfig[] {
   for (const [name, entry] of Object.entries(record)) {
     if (!isRecord(entry)) continue
     if (entry.enabled === false || entry.disabled === true) continue
+    const timeoutMs = positiveInt(entry.timeout)
+    const url = typeof entry.url === "string" ? entry.url : undefined
+
+    if (url) {
+      const headers = isRecord(entry.headers)
+        ? Object.fromEntries(
+            Object.entries(entry.headers).filter(
+              (item): item is [string, string] => typeof item[1] === "string",
+            ),
+          )
+        : {}
+      servers.push({
+        name,
+        transport: "http",
+        url,
+        ...(Object.keys(headers).length > 0 ? { headers } : {}),
+        ...(timeoutMs === undefined ? {} : { timeoutMs }),
+      })
+      continue
+    }
+
     if (
       typeof entry.type === "string" &&
       entry.type !== "local" &&
       entry.type !== "stdio"
     ) {
-      // Remote/SSE servers are a later slice.
       continue
     }
 
@@ -213,10 +238,10 @@ function parseMcp(value: unknown): McpServerConfig[] {
     for (const [key, item] of Object.entries(environment)) {
       if (typeof item === "string") env[key] = item
     }
-    const timeoutMs = positiveInt(entry.timeout)
 
     servers.push({
       name,
+      transport: "stdio",
       command,
       args,
       ...(Object.keys(env).length > 0 ? { env } : {}),
