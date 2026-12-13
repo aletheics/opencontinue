@@ -9,6 +9,7 @@ import { selectionOf, type SessionStore } from "@opencontinue/core"
 import type {
   AgentsResponse,
   BackgroundTaskSnapshot,
+  CommandsResponse,
   ModelsResponse,
   RevertSessionResponse,
   SessionEvent,
@@ -29,6 +30,7 @@ import {
   discoverSkills,
   listAgents,
   loadProjectConfig,
+  loadCommands,
   maybeAutoCompact,
   maybeTitleFromPrompt,
   mergeAgents,
@@ -81,6 +83,7 @@ export class LocalSessionClient implements OpenContinueClient {
   private readonly mcp: McpManager
   private readonly mcpReady: Promise<void>
   private readonly compaction: { auto: boolean; threshold: number }
+  private readonly commands: ReturnType<typeof loadCommands>
   private readonly defaultAgentId: string
   private readonly defaultModel: string | undefined
   private closed = false
@@ -97,6 +100,7 @@ export class LocalSessionClient implements OpenContinueClient {
     this.defaultAgentId = defaultAgent(this.agents, project.agent).id
     this.defaultModel = project.model
     this.compaction = project.compaction
+    this.commands = loadCommands(options.workspace, project)
     this.skills = discoverSkills(options.workspace)
     if (this.skills.length > 0 && !this.tools.get("skill")) {
       this.tools.add(createSkillTool(this.skills))
@@ -168,6 +172,19 @@ export class LocalSessionClient implements OpenContinueClient {
       ? await this.provider.listModels().catch(() => [])
       : []
     return { models: [...new Set([this.provider.model, ...listed])] }
+  }
+
+  async listCommands(): Promise<CommandsResponse> {
+    return {
+      commands: this.commands.map((command) => ({
+        name: command.name,
+        description: command.description,
+        template: command.template,
+        ...(command.agent === undefined ? {} : { agent: command.agent }),
+        ...(command.model === undefined ? {} : { model: command.model }),
+        source: command.source,
+      })),
+    }
   }
 
   async listSkills(): Promise<SkillsResponse> {

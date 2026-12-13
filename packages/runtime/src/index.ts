@@ -26,6 +26,11 @@ export {
   type BackgroundTaskView,
 } from "./background.js"
 export { runDirectShell, type RunDirectShellOptions } from "./direct-shell.js"
+export {
+  composeCommand,
+  loadCommands,
+  type CommandDefinition,
+} from "./commands.js"
 export { latestCompaction, projectHistory } from "./history.js"
 export {
   deriveSessionTitle,
@@ -78,6 +83,7 @@ export {
   parseFrontmatter,
   type AgentConfig,
   type AgentModeConfig,
+  type CommandConfig,
   type McpServerConfig,
   type PermissionEffect,
   type PermissionRuleConfig,

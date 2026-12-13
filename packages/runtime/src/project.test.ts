@@ -164,6 +164,35 @@ describe("loadProjectConfig", () => {
     })
   })
 
+  it("reads named commands from config", async () => {
+    const workspace = await makeWorkspace()
+    await writeFile(
+      path.join(workspace, "opencontinue.json"),
+      JSON.stringify({
+        commands: {
+          review: {
+            template: "Review $ARGUMENTS.",
+            description: "Review a diff",
+            agent: "plan",
+            model: "claude/claude-sonnet-5-5",
+          },
+          broken: { description: "no template" },
+          "bad name": { template: "ignored" },
+        },
+      }),
+    )
+
+    expect(loadProjectConfig(workspace).commands).toEqual([
+      {
+        name: "review",
+        description: "Review a diff",
+        template: "Review $ARGUMENTS.",
+        agent: "plan",
+        model: "claude/claude-sonnet-5-5",
+      },
+    ])
+  })
+
   it("reads compaction settings with defaults", async () => {
     const workspace = await makeWorkspace()
     await writeFile(

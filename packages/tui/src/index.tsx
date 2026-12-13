@@ -81,7 +81,6 @@ import { timelineLines } from "./transcript/format/index.js"
 import { filterSessions, sessionLabel } from "./session/labels.js"
 import {
   composeProjectCommand,
-  loadProjectCommands,
   type ProjectCommand,
 } from "./session/project-commands.js"
 import { stableStreamBoundary } from "./session/stream.js"
@@ -466,26 +465,6 @@ export function App({ options }: { options: TuiOptions }) {
       .catch(() => setWorkspaceFiles([]))
       .finally(() => setFilesLoading(false))
   }, [screen])
-
-  useEffect(() => {
-    if (options.url) {
-      setProjectCommands([])
-      return
-    }
-
-    let active = true
-    void loadProjectCommands(workspace)
-      .then((commands) => {
-        if (active) setProjectCommands(commands)
-      })
-      .catch(() => {
-        if (active) setProjectCommands([])
-      })
-
-    return () => {
-      active = false
-    }
-  }, [options.url, workspace])
 
   const filteredProviders = useMemo(
     () => filterProviders(providerQuery),
@@ -996,6 +975,22 @@ export function App({ options }: { options: TuiOptions }) {
       .health(sessionId)
       .then(applyClientCapabilities)
       .catch(() => {})
+
+    void client
+      .listCommands?.()
+      .then((result) => {
+        setProjectCommands(
+          result.commands.map((command) => ({
+            name: `/${command.name}`,
+            description: command.description,
+            body: command.template,
+            file: command.source,
+            ...(command.agent === undefined ? {} : { agent: command.agent }),
+            ...(command.model === undefined ? {} : { model: command.model }),
+          })),
+        )
+      })
+      .catch(() => setProjectCommands([]))
   }
 
   const openLocalSession = (
@@ -1914,7 +1909,10 @@ export function App({ options }: { options: TuiOptions }) {
     appendSystem(`${label}: ${error instanceof Error ? error.message : String(error)}`)
   }
 
-  const deliver = (text: string) => {
+  const deliver = (
+    text: string,
+    selection: { agent?: string; model?: string } = sessionSelection,
+  ) => {
     const client = clientRef.current
     const sessionId = sessionRef.current
     if (!client || !sessionId) {
@@ -1924,7 +1922,7 @@ export function App({ options }: { options: TuiOptions }) {
 
     beginRun()
 
-    void client.sendMessage(sessionId, text, sessionSelection).catch((error) => {
+    void client.sendMessage(sessionId, text, selection).catch((error) => {
       failRun("Send failed", error)
     })
   }
@@ -1989,6 +1987,11 @@ export function App({ options }: { options: TuiOptions }) {
             command,
             text.slice(name.length).trim(),
           ),
+          {
+            ...sessionSelection,
+            ...(command.agent === undefined ? {} : { agent: command.agent }),
+            ...(command.model === undefined ? {} : { model: command.model }),
+          },
         )
         return
       }

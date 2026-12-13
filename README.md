@@ -122,9 +122,18 @@ Agents: `build` is the default and `plan` is read-only. Select one with `--agent
     { "action": "read", "resource": "*.env", "effect": "ask" },
     { "action": "bash", "resource": "rm *", "effect": "deny" }
   ],
-  "compaction": { "auto": true, "threshold": 100000 }
+  "compaction": { "auto": true, "threshold": 100000 },
+  "commands": {
+    "review": {
+      "description": "Review the current diff",
+      "template": "Review the current diff against main. $ARGUMENTS",
+      "agent": "plan"
+    }
+  }
 }
 ```
+
+`commands` add slash commands next to the Markdown ones in `.opencontinue/command`, `.continue/commands`, and `.claude/commands`. `$ARGUMENTS` and `$1`/`$2` expand from the typed arguments; `agent` and `model` apply to that command's prompt. The server exposes them through `GET /v1/commands`, so remote sessions see the same list.
 
 A session with a generic title is renamed from its first prompt. Set `OPENCONTINUE_AUTO_TITLE=0` to keep the original title.
 

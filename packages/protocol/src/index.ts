@@ -357,6 +357,21 @@ export const ModelsResponse = z.object({
 })
 export type ModelsResponse = z.infer<typeof ModelsResponse>
 
+export const CommandSummary = z.object({
+  name: z.string(),
+  description: z.string(),
+  template: z.string(),
+  agent: z.string().optional(),
+  model: z.string().optional(),
+  source: z.enum(["config", "file"]),
+})
+export type CommandSummary = z.infer<typeof CommandSummary>
+
+export const CommandsResponse = z.object({
+  commands: z.array(CommandSummary),
+})
+export type CommandsResponse = z.infer<typeof CommandsResponse>
+
 export const RunShellRequest = z.object({
   command: z.string().min(1),
 })

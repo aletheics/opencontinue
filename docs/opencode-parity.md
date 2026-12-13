@@ -115,8 +115,10 @@ Legend: **done**, **partial**, **planned**, **out**.
 
 - **done** OpenCode-style keys: `model`, `agent`, `agents`, `permissions`
   rule arrays (or action shorthand), `instructions` globs, `mcp.servers`
-  (local stdio); agent Markdown frontmatter; legacy
-  `permissions: {mode, allow, ask, deny}` still loads.
+  (local stdio), and `commands` (template/description/agent/model); agent
+  Markdown frontmatter; legacy `permissions: {mode, allow, ask, deny}` still
+  loads. Commands also load from project Markdown directories and are exposed
+  over `GET /v1/commands`.
 - **planned** JSONC parsing, `{env:VAR}` / `{file:path}` substitution,
   `commands`, `skills`, `providers`, `mcp`, `compaction`.
 
@@ -164,7 +166,8 @@ Legend: **done**, **partial**, **planned**, **out**.
   /v1/sessions/:id`, and `?archived=1` listing.
 - **done** `POST /v1/sessions/:id/compact`,
   `POST /v1/sessions/:id/revert`, `POST /v1/sessions/:id/questions/:requestId`,
-  `GET /v1/sessions/:id/export`, `POST /v1/sessions/import`, `GET /v1/models`.
+  `GET /v1/sessions/:id/export`, `POST /v1/sessions/import`, `GET /v1/models`,
+  `GET /v1/commands`.
 - **planned** config reload and a stats endpoint.
 
 ## 4. Delivery order
@@ -208,7 +211,8 @@ Each item is one commit-sized slice with tests.
     config/URL sources later).
 14. **Subagent** tool with child sessions (done blocking; streaming a
     background report to the parent is later).
-15. **Commands** from config/markdown with `$ARGUMENTS`.
+15. **Commands** from config/markdown with `$ARGUMENTS` (done; agent/model
+    overrides and the HTTP list included).
 16. **Plugin hooks** (local packages only).
 
 ### P5 — TUI depth

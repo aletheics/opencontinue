@@ -10,6 +10,7 @@ import {
 import {
   AgentsResponse,
   AnswerQuestionsRequest,
+  CommandsResponse,
   CompactSessionResponse,
   CreateSessionRequest,
   ForkSessionRequest,
@@ -49,6 +50,7 @@ import {
   defaultAgent,
   discoverSkills,
   listAgents,
+  loadCommands,
   loadProjectConfig,
   mergeAgents,
   PermissionBroker,
@@ -60,6 +62,7 @@ import {
   skillsPrompt,
   toPermissionRule,
   type AgentDefinition,
+  type CommandDefinition,
   type McpManager,
   type PermissionMode,
   type ProjectConfig,
@@ -127,6 +130,7 @@ export type AppExtras = {
   /** Resolves after local MCP servers connect and register tools. */
   mcpReady?: Promise<void>
   mcp?: McpManager
+  commands?: readonly CommandDefinition[]
 }
 
 export function createApp(
@@ -208,6 +212,19 @@ export function createApp(
       agents: listAgents(agents, defaultAgentId),
       default: defaultAgentId,
     } satisfies AgentsResponse),
+  )
+
+  app.get("/v1/commands", (c) =>
+    c.json({
+      commands: (extras.commands ?? []).map((command) => ({
+        name: command.name,
+        description: command.description,
+        template: command.template,
+        ...(command.agent === undefined ? {} : { agent: command.agent }),
+        ...(command.model === undefined ? {} : { model: command.model }),
+        source: command.source,
+      })),
+    } satisfies CommandsResponse),
   )
 
   app.get("/v1/models", async (c) => {
@@ -806,6 +823,7 @@ export function startServer(options: StartServerOptions = {}): RunningServer {
   const backgroundTasks =
     options.backgroundTasks ?? new BackgroundTaskManager(store)
   const questions = new QuestionBroker(store)
+  const commands = loadCommands(workspace, project)
   const mcp = createMcpManager(project.mcp)
   const mcpReady = mcp.start().then(() => {
     for (const tool of mcp.list()) {
@@ -838,6 +856,7 @@ export function startServer(options: StartServerOptions = {}): RunningServer {
       questions,
       mcpReady,
       mcp,
+      commands,
     },
   )
   const port = options.port ?? Number(process.env.OPENCONTINUE_PORT ?? 8787)

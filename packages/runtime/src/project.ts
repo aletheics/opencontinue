@@ -28,6 +28,14 @@ export type AgentConfig = {
   disabled?: boolean
 }
 
+export type CommandConfig = {
+  name: string
+  description: string
+  template: string
+  agent?: string
+  model?: string
+}
+
 export type McpServerConfig = {
   name: string
   command: string
@@ -56,6 +64,8 @@ export type ProjectConfig = {
   mcp: McpServerConfig[]
   /** Automatic context compaction after a run crosses the threshold. */
   compaction: { auto: boolean; threshold: number }
+  /** Named slash commands from the `commands` config object. */
+  commands: CommandConfig[]
 }
 
 const MAX_INSTRUCTION_BYTES = 20_000
@@ -118,7 +128,37 @@ export function loadProjectConfig(workspace: string): ProjectConfig {
     agents,
     mcp: parseMcp(parsed.mcp),
     compaction: parseCompaction(parsed.compaction),
+    commands: parseConfigCommands(parsed.commands),
   }
+}
+
+/** `commands: { name: { template, description?, agent?, model? } }` */
+function parseConfigCommands(value: unknown): CommandConfig[] {
+  if (!isRecord(value)) return []
+  const commands: CommandConfig[] = []
+  for (const [name, entry] of Object.entries(value)) {
+    if (!isRecord(entry)) continue
+    if (entry.disabled === true) continue
+    if (!/^[A-Za-z0-9_-]+$/.test(name)) continue
+    const template =
+      typeof entry.template === "string"
+        ? entry.template
+        : typeof entry.prompt === "string"
+          ? entry.prompt
+          : undefined
+    if (!template?.trim()) continue
+    commands.push({
+      name,
+      description:
+        typeof entry.description === "string" && entry.description.trim()
+          ? entry.description.trim()
+          : "project command",
+      template,
+      ...(typeof entry.agent === "string" ? { agent: entry.agent } : {}),
+      ...(typeof entry.model === "string" ? { model: entry.model } : {}),
+    })
+  }
+  return commands
 }
 
 const DEFAULT_COMPACT_THRESHOLD = 100_000

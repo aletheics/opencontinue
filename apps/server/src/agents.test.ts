@@ -275,6 +275,50 @@ describe("agent API", () => {
     }
   })
 
+  it("lists project commands with templates", async () => {
+    const store = new MemorySessionStore()
+    const tasks = new BackgroundTaskManager(store)
+    const app = createApp(
+      store,
+      new EchoProvider(),
+      "",
+      new ToolRegistry(),
+      new PermissionBroker(store, "auto"),
+      process.cwd(),
+      tasks,
+      { effort: "auto" },
+      { token: "test-token" },
+      {
+        commands: [
+          {
+            name: "review",
+            description: "Review a diff",
+            template: "Review $ARGUMENTS.",
+            agent: "plan",
+            source: "config",
+          },
+        ],
+      },
+    )
+    try {
+      const response = await app.request("/v1/commands", { headers })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({
+        commands: [
+          {
+            name: "review",
+            description: "Review a diff",
+            template: "Review $ARGUMENTS.",
+            agent: "plan",
+            source: "config",
+          },
+        ],
+      })
+    } finally {
+      tasks.close()
+    }
+  })
+
   it("lists provider models", async () => {
     const { app, tasks } = setup()
     try {

@@ -7,6 +7,10 @@ export type ProjectCommand = {
   description: string
   body: string
   file: string
+  /** Agent override applied to this command's prompt. */
+  agent?: string
+  /** Model reference override applied to this command's prompt. */
+  model?: string
 }
 
 const DIRECTORIES = [

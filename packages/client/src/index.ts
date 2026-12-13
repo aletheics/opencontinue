@@ -2,6 +2,7 @@ import {
   SessionEvent as SessionEventSchema,
   type AgentsResponse,
   type BackgroundCommandResponse,
+  type CommandsResponse,
   type BackgroundTaskSnapshot,
   type BackgroundTasksResponse,
   type PermissionMode,
@@ -132,6 +133,8 @@ export interface OpenContinueClient {
   listSkills?(): Promise<SkillsResponse>
   /** List models the transport's provider reports. */
   listModels?(): Promise<ModelsResponse>
+  /** List project slash commands with their templates. */
+  listCommands?(): Promise<CommandsResponse>
   /** Select an agent for a session. */
   setAgent?(sessionId: string, agent: string): Promise<void>
   /** Select a model reference for a session. */
@@ -257,6 +260,10 @@ export class HttpSessionClient implements OpenContinueClient {
 
   async listModels(): Promise<ModelsResponse> {
     return this.request("/v1/models")
+  }
+
+  async listCommands(): Promise<CommandsResponse> {
+    return this.request("/v1/commands")
   }
 
   async setAgent(sessionId: string, agent: string): Promise<void> {
