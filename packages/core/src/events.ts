@@ -27,6 +27,17 @@ export function buildEvent(
       }
     case "message.assistant.delta":
       return { ...base, type: draft.type, runId: draft.runId, text: draft.text }
+    case "thinking.started":
+      return { ...base, type: draft.type, runId: draft.runId, step: draft.step }
+    case "thinking.completed":
+      return {
+        ...base,
+        type: draft.type,
+        runId: draft.runId,
+        step: draft.step,
+        text: draft.text,
+        durationMs: draft.durationMs,
+      }
     case "run.completed":
       return { ...base, type: draft.type, runId: draft.runId }
     case "compaction.completed":
@@ -174,6 +185,16 @@ export function draftOf(event: SessionEvent): EventDraft | null {
       }
     case "message.assistant.delta":
       return { type: event.type, runId: event.runId, text: event.text }
+    case "thinking.started":
+      return { type: event.type, runId: event.runId, step: event.step }
+    case "thinking.completed":
+      return {
+        type: event.type,
+        runId: event.runId,
+        step: event.step,
+        text: event.text,
+        durationMs: event.durationMs,
+      }
     case "run.completed":
       return { type: event.type, runId: event.runId }
     case "compaction.completed":

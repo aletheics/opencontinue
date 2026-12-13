@@ -70,7 +70,7 @@ Legend: **done**, **partial**, **planned**, **out**.
 | todo | done | TUI task panel |
 | patch | done | multi-file add/update/rename/delete via unified diff |
 | webfetch | done | http(s), redirects, readable text, timeout, rule-gated |
-| websearch | planned | provider-backed search |
+| websearch | done | DuckDuckGo HTML search, rule-gated |
 | question | planned | structured user questions |
 | subagent | done | blocking child session; parent-linked permissions; depth 1 |
 | skill | done | discovers `SKILL.md` and loads instructions on demand |
@@ -124,6 +124,8 @@ Legend: **done**, **partial**, **planned**, **out**.
 - **done** editorial transcript, streaming, permissions, pickers, slash menu,
   history search, `@file`, background tasks, direct shell, diff viewer,
   fullscreen, checkpoints/rewind, stash, usage.
+- **done** Claude Code-style glyphs, prompt rules, numbered permission card,
+  thought blocks (`Thought for Ns`, ctrl+o expands), and status strip.
 - **planned** agent picker and status; model picker reads the catalog;
   permission dialog with once/always/reject; todo/context sidebar; session
   list actions (rename/delete/archive/fork); `/export`; theme selection;
@@ -170,7 +172,7 @@ Each item is one commit-sized slice with tests.
 
 ### P1 — core tools and runtime
 
-4. **Tool improvements.** `question` (patch and webfetch done).
+4. **Tool improvements.** `question` (patch, webfetch, and websearch done).
 5. **Step limits and retry.** Configurable `steps`, retry classification,
    `session.retry` events.
 6. **Compaction.** Manual `/compact` and summary message (auto threshold

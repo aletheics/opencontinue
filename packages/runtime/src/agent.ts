@@ -19,7 +19,7 @@ import type { BackgroundTaskManager } from "./background.js"
 import { projectHistory } from "./history.js"
 
 export const DEFAULT_SYSTEM_PROMPT =
-  "You are OpenContinue, a concise coding assistant. Be concrete. Use the available tools when they help. For multi-step work with three or more meaningful steps, maintain a short task list with the todo tool and update it as items start and finish. Skip the todo list for simple questions. Shape the answer to the task: answer simple questions directly; explain code with the principle and a short example; use headings, tables, or a file tree for project analysis; describe bugs as symptom, cause, and fix; for code changes list the files changed, what changed, and the test result; section long reports. Do not force headings or tables onto every answer. Use bash with background:true only for processes that keep running, such as dev servers and watchers; ordinary builds and tests stay in the foreground. Answer in the user's language."
+  "You are OpenContinue, a concise coding assistant. Be concrete. Use the available tools when they help. For multi-step work with three or more meaningful steps, maintain a short task list with the todo tool and update it as items start and finish. Skip the todo list for simple questions. Shape the answer to the task: answer simple questions directly; explain code with the principle and a short example; use headings, tables, or a file tree for project analysis; describe bugs as symptom, cause, and fix; for code changes list the files changed, what changed, and the test result; section long reports. Do not force headings or tables onto every answer. Separate distinct ideas with blank lines and prefer short paragraphs or lists over dense blocks. Use websearch and webfetch to check public documentation, issues, or error messages when the answer depends on them; do not guess API behavior. Use bash with background:true only for processes that keep running, such as dev servers and watchers; ordinary builds and tests stay in the foreground. Answer in the user's language."
 
 const DEFAULT_MAX_STEPS = 12
 
@@ -140,6 +140,8 @@ export async function runAgent(options: RunAgentOptions): Promise<void> {
 
     for (let step = 0; step < maxSteps; step++) {
       throwIfAborted(signal)
+      const stepStartedAt = Date.now()
+      let thinkingStarted = false
       let text = ""
       const calls: ToolCall[] = []
       const thinking: AssistantThinkingBlock[] = []
@@ -156,6 +158,14 @@ export async function runAgent(options: RunAgentOptions): Promise<void> {
           store.append(sessionId, { type: "message.assistant.delta", runId, text: event.text })
         } else if (event.type === "thinking") {
           thinking.push(event.block)
+          if (!thinkingStarted) {
+            thinkingStarted = true
+            store.append(sessionId, {
+              type: "thinking.started",
+              runId,
+              step,
+            })
+          }
         } else if (event.type === "tool_call") {
           calls.push(event.call)
         } else {
@@ -167,6 +177,16 @@ export async function runAgent(options: RunAgentOptions): Promise<void> {
             totalTokens: event.totalTokens,
           })
         }
+      }
+
+      if (thinking.length > 0) {
+        store.append(sessionId, {
+          type: "thinking.completed",
+          runId,
+          step,
+          text: thinking.map((block) => block.text).join("\n\n").trim(),
+          durationMs: Math.max(0, Date.now() - stepStartedAt),
+        })
       }
 
       if (text === "" && calls.length === 0) {

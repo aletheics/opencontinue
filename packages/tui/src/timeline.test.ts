@@ -43,6 +43,45 @@ describe("timeline", () => {
     expect(timeline[3]).toMatchObject({ text: "All green." })
   })
 
+  it("records a thought block before its tool calls", () => {
+    const events: SessionEvent[] = [
+      { ...base, seq: 1, type: "message.user", text: "fix it" },
+      { ...base, seq: 2, type: "run.started", runId: "r1" },
+      { ...base, seq: 3, type: "thinking.started", runId: "r1", step: 0 },
+      {
+        ...base,
+        seq: 4,
+        type: "thinking.completed",
+        runId: "r1",
+        step: 0,
+        text: "Read the failing test first.",
+        durationMs: 3000,
+      },
+      {
+        ...base,
+        seq: 5,
+        type: "tool.started",
+        runId: "r1",
+        callId: "c1",
+        name: "read",
+        input: { path: "a.test.ts" },
+      },
+    ]
+
+    const timeline = timelineFromEvents(events)
+    expect(timeline.map((item) => item.kind)).toEqual([
+      "user",
+      "assistant",
+      "thinking",
+      "tool",
+    ])
+    expect(timeline.find((item) => item.kind === "thinking")).toMatchObject({
+      status: "done",
+      durationMs: 3000,
+      text: "Read the failing test first.",
+    })
+  })
+
   it("keeps tool diffs and token usage", () => {
     const events: SessionEvent[] = [
       { ...base, seq: 1, type: "run.started", runId: "r1" },

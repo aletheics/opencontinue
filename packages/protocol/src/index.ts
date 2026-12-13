@@ -111,6 +111,21 @@ export const SessionEvent = z.discriminatedUnion("type", [
   }),
   z.object({
     ...eventBase,
+    type: z.literal("thinking.started"),
+    runId: z.string(),
+    /** Step index inside the run; one thought block per step. */
+    step: z.number().int().nonnegative(),
+  }),
+  z.object({
+    ...eventBase,
+    type: z.literal("thinking.completed"),
+    runId: z.string(),
+    step: z.number().int().nonnegative(),
+    text: z.string(),
+    durationMs: z.number().int().nonnegative(),
+  }),
+  z.object({
+    ...eventBase,
     type: z.literal("run.completed"),
     runId: z.string(),
   }),

@@ -21,6 +21,14 @@ export type EventDraft =
   | { type: "model.selected"; model: string }
   | { type: "run.started"; runId: string; agent?: string; model?: string }
   | { type: "message.assistant.delta"; runId: string; text: string }
+  | { type: "thinking.started"; runId: string; step: number }
+  | {
+      type: "thinking.completed"
+      runId: string
+      step: number
+      text: string
+      durationMs: number
+    }
   | { type: "run.completed"; runId: string }
   | { type: "run.failed"; runId: string; error: string; interrupted?: boolean }
   | {

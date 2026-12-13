@@ -9,6 +9,7 @@ const DEFAULT_BASH_TIMEOUT_MS = 120_000
 const DISPLAY_NAMES: Record<string, string> = {
   edit: "Update",
   webfetch: "WebFetch",
+  websearch: "WebSearch",
   subagent: "Task",
   skill: "Skill",
   patch: "Patch",

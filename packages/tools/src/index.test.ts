@@ -321,6 +321,7 @@ describe("tools", () => {
       "grep",
       "bash",
       "webfetch",
+      "websearch",
       "patch",
       "subagent",
       "todo",

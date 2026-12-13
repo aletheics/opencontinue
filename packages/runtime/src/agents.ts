@@ -20,6 +20,7 @@ const DEFAULT_PERMISSIONS: PermissionRuleConfig[] = [
   { action: "read", resource: "*.env.*", effect: "ask" },
   { action: "read", resource: "*.env.example", effect: "allow" },
   { action: "webfetch", resource: "*", effect: "ask" },
+  { action: "websearch", resource: "*", effect: "ask" },
 ]
 
 /** Read-only plan rules. More specific denies come last so they win. */
@@ -29,6 +30,7 @@ const PLAN_PERMISSIONS: PermissionRuleConfig[] = [
   { action: "read", resource: "*.env.*", effect: "ask" },
   { action: "read", resource: "*.env.example", effect: "allow" },
   { action: "webfetch", resource: "*", effect: "ask" },
+  { action: "websearch", resource: "*", effect: "ask" },
   { action: "edit", resource: "*", effect: "deny" },
   { action: "write", resource: "*", effect: "deny" },
   { action: "bash", resource: "*", effect: "deny" },

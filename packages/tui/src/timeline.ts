@@ -15,6 +15,17 @@ export type AssistantTimelineItem = {
   continuation?: boolean
 }
 
+export type ThinkingTimelineItem = {
+  kind: "thinking"
+  id: string
+  runId: string
+  step: number
+  text: string
+  /** Measured only once the thought block completes. */
+  durationMs?: number
+  status: "running" | "done"
+}
+
 export type ToolTimelineItem = {
   kind: "tool"
   id: string
@@ -69,6 +80,7 @@ export type BannerTimelineItem = {
 export type TimelineItem =
   | UserTimelineItem
   | AssistantTimelineItem
+  | ThinkingTimelineItem
   | ToolTimelineItem
   | UsageTimelineItem
   | SystemTimelineItem
@@ -106,6 +118,43 @@ export function reduceTimeline(items: TimelineItem[], event: SessionEvent): Time
         text: event.text,
       },
     ]
+  }
+
+  if (event.type === "thinking.started") {
+    const id = `thinking:${event.runId}:${event.step}`
+    if (items.some((item) => item.kind === "thinking" && item.id === id)) {
+      return items
+    }
+    return [
+      ...items,
+      {
+        kind: "thinking",
+        id,
+        runId: event.runId,
+        step: event.step,
+        text: "",
+        status: "running",
+      },
+    ]
+  }
+
+  if (event.type === "thinking.completed") {
+    const id = `thinking:${event.runId}:${event.step}`
+    const exists = items.some((item) => item.kind === "thinking" && item.id === id)
+    const item: ThinkingTimelineItem = {
+      kind: "thinking",
+      id,
+      runId: event.runId,
+      step: event.step,
+      text: event.text,
+      durationMs: event.durationMs,
+      status: "done",
+    }
+    return exists
+      ? items.map((current) =>
+          current.kind === "thinking" && current.id === id ? item : current,
+        )
+      : [...items, item]
   }
 
   if (event.type === "tool.started") {

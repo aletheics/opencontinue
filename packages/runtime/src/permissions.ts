@@ -133,7 +133,9 @@ export function permissionResources(name: string, input: unknown): string[] {
           ? text("pattern")
           : name === "webfetch"
             ? text("url")
-            : undefined
+            : name === "websearch"
+              ? text("query")
+              : undefined
   return resource ? [resource.replace(/\s+/g, " ").trim()] : []
 }
 

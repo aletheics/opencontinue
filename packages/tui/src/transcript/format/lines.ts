@@ -1,4 +1,5 @@
 import { headerLines } from "../../header.js"
+import { formatDuration } from "../../status/format.js"
 import { theme } from "../../theme.js"
 import type { TimelineItem } from "../../timeline.js"
 import { assistantBlock } from "./assistant.js"
@@ -69,6 +70,20 @@ export function timelineLines(
     if (item.kind === "assistant") {
       if (!item.text) continue
       lines.push(...assistantBlock(item.text, width))
+      continue
+    }
+
+    if (item.kind === "thinking") {
+      const label =
+        item.status === "running"
+          ? "Thinking…"
+          : `Thought for ${formatDuration(item.durationMs ?? 0)}`
+      lines.push({ text: `  ${label}`, dim: true })
+      if (expanded && item.text) {
+        for (const line of wrapText(item.text, Math.max(10, width - 4))) {
+          lines.push({ text: `    ${line}`, dim: true })
+        }
+      }
       continue
     }
 

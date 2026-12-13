@@ -66,6 +66,8 @@ export function toolActivityLabel(
       return "Running command"
     case "webfetch":
       return "Fetching page"
+    case "websearch":
+      return "Searching the web"
     case "subagent":
       return "Running subagent"
     case "skill":

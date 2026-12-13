@@ -1,6 +1,7 @@
 import { Box, Text } from "ink"
 
 import { glyphs } from "../glyphs.js"
+import { formatDuration } from "../status/format.js"
 import {
   assistantBlock,
   diffSummary,
@@ -186,6 +187,21 @@ export function TranscriptItem({
         {visible.map((line, index) => (
           <LineText key={index} line={line} />
         ))}
+      </Box>
+    )
+  }
+
+  if (item.kind === "thinking") {
+    const label =
+      item.status === "running"
+        ? "Thinking…"
+        : `Thought for ${formatDuration(item.durationMs ?? 0)} (ctrl+o to expand)`
+    return (
+      <Box marginTop={leading ? 1 : 0}>
+        <Text dimColor wrap="truncate">
+          {"  "}
+          {label}
+        </Text>
       </Box>
     )
   }

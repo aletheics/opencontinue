@@ -124,6 +124,15 @@ describe("runAgent", () => {
       role: "assistant",
       thinking: [{ text: "plan the write", signature: "sig-1" }],
     })
+    expect(
+      store
+        .events(session.id)
+        .find((event) => event.type === "thinking.completed"),
+    ).toMatchObject({
+      text: "plan the write",
+      step: 0,
+      durationMs: expect.any(Number),
+    })
     await expect(readFile(path.join(workspace, "a.txt"), "utf8")).resolves.toBe("hello")
   })
 
