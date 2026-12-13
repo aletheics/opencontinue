@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 
-import { createTheme, resolveThemeMode } from "./theme.js"
+import {
+  applyTheme,
+  createTheme,
+  resolveThemeMode,
+  theme,
+  themeMode,
+} from "./theme.js"
 
 describe("theme", () => {
   it("uses Copper colors by default", () => {
@@ -30,6 +36,31 @@ describe("theme", () => {
     expect(light.inlineCode).toBe("#2F6F8F")
     expect(light.diffAdd).toBe("#3F7D52")
     expect(light.diffRemove).toBe("#A64046")
+  })
+
+  it("applies a theme to the live palette", () => {
+    try {
+      expect(applyTheme("light", {})).toBe("light")
+      expect(themeMode()).toBe("light")
+      expect(theme.background).toBe("#FFFFFF")
+      expect(theme.assistant).toBe("#1F1D1A")
+
+      expect(applyTheme("system", { COLORFGBG: "15;0" })).toBe("dark")
+      expect(theme.background).toBe("#151515")
+    } finally {
+      applyTheme("dark", {})
+    }
+  })
+
+  it("keeps the live palette monochrome when colors are disabled", () => {
+    try {
+      applyTheme("light", { NO_COLOR: "1" })
+      expect(Object.values(theme).every((value) => value === undefined)).toBe(
+        true,
+      )
+    } finally {
+      applyTheme("dark", {})
+    }
   })
 
   it("removes colors when NO_COLOR or FORCE_COLOR=0 is set", () => {

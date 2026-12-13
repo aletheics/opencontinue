@@ -49,10 +49,11 @@ const darkValues = {
 } as const
 
 export type Theme = {
-  [Key in keyof typeof darkValues]: string | undefined
+  -readonly [Key in keyof typeof darkValues]: string | undefined
 }
 
 export type ThemeMode = "dark" | "light"
+export type ThemeSetting = ThemeMode | "system"
 
 /** Light terminal palette: the same roles, tuned for a white background. */
 const lightValues: Theme = {
@@ -111,13 +112,51 @@ export function resolveThemeMode(env: Record<string, string | undefined> = proce
   return "dark"
 }
 
-export function createTheme(env: Record<string, string | undefined> = process.env): Theme {
-  const monochrome = env.NO_COLOR !== undefined || env.FORCE_COLOR === "0"
-  if (monochrome) {
-    return Object.fromEntries(Object.keys(darkValues).map((key) => [key, undefined])) as Theme
-  }
-
-  return resolveThemeMode(env) === "light" ? lightValues : darkValues
+function isMonochrome(env: Record<string, string | undefined>): boolean {
+  return env.NO_COLOR !== undefined || env.FORCE_COLOR === "0"
 }
 
-export const theme: Theme = createTheme()
+function palette(mode: ThemeMode): Theme {
+  return { ...(mode === "light" ? lightValues : darkValues) }
+}
+
+export function createTheme(env: Record<string, string | undefined> = process.env): Theme {
+  if (isMonochrome(env)) {
+    return Object.fromEntries(
+      Object.keys(darkValues).map((key) => [key, undefined]),
+    ) as Theme
+  }
+  return palette(resolveThemeMode(env))
+}
+
+let activeMode: ThemeMode = resolveThemeMode(process.env)
+let activeMonochrome = isMonochrome(process.env)
+
+/** The live palette. `applyTheme` mutates it in place so components can re-render. */
+export const theme: Theme = createTheme(process.env)
+
+export function themeMode(): ThemeMode {
+  return activeMode
+}
+
+/**
+ * Switch the live palette. Components read `theme` during render; callers
+ * trigger a re-render after applying a new theme. A monochrome request keeps
+ * every color disabled.
+ */
+export function applyTheme(
+  setting: ThemeSetting,
+  env: Record<string, string | undefined> = process.env,
+): ThemeMode {
+  activeMonochrome = isMonochrome(env)
+  activeMode = setting === "system" ? resolveThemeMode(env) : setting
+  const next = activeMonochrome ? undefined : palette(activeMode)
+  for (const key of Object.keys(theme) as (keyof Theme)[]) {
+    theme[key] = next ? next[key] : undefined
+  }
+  return activeMode
+}
+
+export function setThemeMode(mode: ThemeMode): ThemeMode {
+  return applyTheme(mode)
+}

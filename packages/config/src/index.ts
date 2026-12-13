@@ -3,6 +3,7 @@ import os from "node:os"
 import path from "node:path"
 
 export type PermissionModeSetting = "plan" | "confirm" | "auto"
+export type ThemeSetting = "dark" | "light" | "system"
 export type ReasoningEffortSetting =
   | "auto"
   | "low"
@@ -18,6 +19,8 @@ export type ProviderConfig = {
   permissionMode?: PermissionModeSetting
   /** Last reasoning effort chosen in the TUI. */
   reasoningEffort?: ReasoningEffortSetting
+  /** Last theme choice: dark, light, or follow the terminal background. */
+  theme?: ThemeSetting
 }
 
 export function normalizeReasoningEffortSetting(
@@ -56,6 +59,14 @@ export type ProviderSettings = {
   model?: string
   permissionMode?: PermissionModeSetting
   reasoningEffort?: ReasoningEffortSetting
+  theme?: ThemeSetting
+}
+
+export function normalizeThemeSetting(value: unknown): ThemeSetting | undefined {
+  if (value === "dark" || value === "light" || value === "system") {
+    return value
+  }
+  return undefined
 }
 
 export function configHome(): string {
@@ -144,6 +155,9 @@ export function resolveProviderSettings(env: NodeJS.ProcessEnv = process.env): P
   const reasoningEffort =
     normalizeReasoningEffortSetting(env.OPENCONTINUE_REASONING_EFFORT) ??
     normalizeReasoningEffortSetting(config.reasoningEffort)
+  const theme =
+    normalizeThemeSetting(env.OPENCONTINUE_THEME) ??
+    normalizeThemeSetting(config.theme)
 
   return {
     provider,
@@ -160,5 +174,6 @@ export function resolveProviderSettings(env: NodeJS.ProcessEnv = process.env): P
       env.OPENCONTINUE_MODEL ?? openaiEnv("OPENAI_MODEL") ?? config.model,
     permissionMode,
     reasoningEffort,
+    theme,
   }
 }

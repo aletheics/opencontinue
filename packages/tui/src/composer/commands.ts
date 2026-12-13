@@ -27,6 +27,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   { name: "/rewind", description: "fork from a checkpoint" },
   { name: "/permissions", description: "show permission rules" },
   { name: "/tui", description: "switch default or fullscreen renderer" },
+  { name: "/theme", description: "switch dark, light, or system theme" },
   { name: "/status", description: "session status" },
   { name: "/usage", description: "token usage" },
   { name: "/exit", description: "quit" },

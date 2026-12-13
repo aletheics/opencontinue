@@ -112,7 +112,7 @@ import { footerLayout, modeTint } from "./status/footer.js"
 import { formatClock, formatDuration, formatNumber } from "./status/format.js"
 import { usageTotals } from "./status/usage.js"
 import { pickSpinnerTip } from "./status/spinner.js"
-import { theme } from "./theme.js"
+import { applyTheme, theme, themeMode, type ThemeSetting } from "./theme.js"
 import { setTerminalTitle } from "./terminal/title.js"
 import {
   reduceTimeline,
@@ -168,6 +168,7 @@ export function App({ options }: { options: TuiOptions }) {
     configuredMode ?? "confirm",
   )
   const [agentName, setAgentName] = useState<string>(options.agent ?? "build")
+  const [, setThemeVersion] = useState(0)
   const sessionSelection = useMemo(
     () => ({
       ...(options.agent === undefined ? {} : { agent: options.agent }),
@@ -1697,6 +1698,28 @@ export function App({ options }: { options: TuiOptions }) {
       case "/reasoning":
         cycleReasoning()
         return true
+      case "/theme": {
+        const requested = text.split(/\s+/)[1]?.toLowerCase()
+        const setting: ThemeSetting | undefined =
+          requested === "dark" || requested === "light" || requested === "system"
+            ? requested
+            : requested === undefined
+              ? themeMode() === "dark"
+                ? "light"
+                : "dark"
+              : undefined
+        if (!setting) {
+          appendSystem("Usage: /theme dark | light | system")
+          return true
+        }
+        const mode = applyTheme(setting)
+        saveProviderConfig({ theme: setting })
+        setThemeVersion((value) => value + 1)
+        appendSystem(
+          `Theme: ${mode}${setting === "system" ? " (system)" : ""}.`,
+        )
+        return true
+      }
       case "/diff":
         void workspaceDiff(workspace)
           .then((diff) => {
@@ -1787,6 +1810,7 @@ export function App({ options }: { options: TuiOptions }) {
             `model: ${options.url ? "remote" : model}`,
             `effort: ${reasoningEffort}`,
             `mode: ${modeName(permissionMode)}`,
+            `theme: ${themeMode()}`,
             `tokens: ${usage.total} (in ${usage.input}, out ${usage.output})`,
             `workspace: ${workspace}`,
           ].join("\n"),
@@ -3231,6 +3255,7 @@ export async function runTui(options: TuiOptions = {}): Promise<void> {
     process.env.OPENCONTINUE_WORKSPACE ??
     process.env.INIT_CWD ??
     process.cwd()
+  applyTheme(resolveProviderSettings().theme ?? "system")
   const restoreTitle = setTerminalTitle(workspace)
 
   try {

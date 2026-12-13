@@ -70,6 +70,7 @@ describe("config", () => {
       model: "env-model",
       permissionMode: undefined,
       reasoningEffort: undefined,
+      theme: undefined,
     })
   })
 
@@ -138,6 +139,17 @@ describe("config", () => {
       resolveProviderSettings({ OPENCONTINUE_PERMISSION_MODE: "readonly" })
         .permissionMode,
     ).toBe("plan")
+  })
+
+  it("persists and resolves the theme", () => {
+    saveProviderConfig({ theme: "light" })
+    expect(resolveProviderSettings({}).theme).toBe("light")
+    expect(
+      resolveProviderSettings({ OPENCONTINUE_THEME: "system" }).theme,
+    ).toBe("system")
+    expect(
+      resolveProviderSettings({ OPENCONTINUE_THEME: "invalid" }).theme,
+    ).toBe("light")
   })
 
   it("persists and resolves reasoning effort", () => {

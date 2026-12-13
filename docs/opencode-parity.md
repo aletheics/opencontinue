@@ -137,6 +137,8 @@ Legend: **done**, **partial**, **planned**, **out**.
   fullscreen, checkpoints/rewind, stash, usage.
 - **done** Claude Code-style glyphs, prompt rules, numbered permission card,
   thought blocks (`Thought for Ns`, ctrl+o expands), and status strip.
+- **done** `/theme dark|light|system`, persisted and applied at startup;
+  `OPENCONTINUE_THEME` overrides.
 - **planned** agent picker and status; model picker reads the catalog;
   permission dialog with once/always/reject; todo/context sidebar; session
   fork in the session list; `/export`; theme selection; configurable
@@ -219,7 +221,7 @@ Each item is one commit-sized slice with tests.
 ### P5 — TUI depth
 
 17. Agent/model pickers, permission once/always/reject, context sidebar.
-18. Session list actions (done), export, themes, configurable keybinds.
+18. Session list actions (done), export, themes (done), configurable keybinds.
 
 ## 5. Non-goals
 

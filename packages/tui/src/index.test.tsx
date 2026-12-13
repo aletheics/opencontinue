@@ -6,7 +6,11 @@ import type { AddressInfo } from "node:net"
 import os from "node:os"
 import path from "node:path"
 
-import { saveAuthConfig, saveProviderConfig } from "@opencontinue/config"
+import {
+  loadProviderConfig,
+  saveAuthConfig,
+  saveProviderConfig,
+} from "@opencontinue/config"
 import { createSessionStore } from "@opencontinue/core"
 import { EchoProvider } from "@opencontinue/providers"
 import { closeServer, startServer } from "@opencontinue/server"
@@ -2156,6 +2160,35 @@ describe("TUI", () => {
 
       stdin.write("?")
       await vi.waitFor(() => expect(output(frames)).toContain("show commands"))
+    } finally {
+      unmount()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }, 20000)
+
+  it("switches and persists the theme", async () => {
+    const { server, url } = await fakeProvider()
+    saveProviderConfig({ provider: "openai", baseUrl: url, model: "gpt-6.2" })
+    saveAuthConfig({ keys: { openai: "test" } })
+
+    const { stdin, lastFrame, frames, unmount } = render(<App options={{}} />)
+    try {
+      await ready(lastFrame)
+      stdin.write("/theme light")
+      await vi.waitFor(() => expect(lastFrame()).toContain("> /theme light"))
+      stdin.write("\r")
+      await vi.waitFor(() => expect(output(frames)).toContain("Theme: light."))
+
+      stdin.write("/status")
+      await vi.waitFor(() => expect(lastFrame()).toContain("> /status"))
+      stdin.write("\r")
+      await vi.waitFor(() => expect(output(frames)).toContain("theme: light"))
+
+      stdin.write("/theme dark")
+      await vi.waitFor(() => expect(lastFrame()).toContain("> /theme dark"))
+      stdin.write("\r")
+      await vi.waitFor(() => expect(output(frames)).toContain("Theme: dark."))
+      expect(loadProviderConfig().theme).toBe("dark")
     } finally {
       unmount()
       await new Promise<void>((resolve) => server.close(() => resolve()))
