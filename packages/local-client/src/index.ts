@@ -10,6 +10,7 @@ import type {
   AgentsResponse,
   BackgroundTaskSnapshot,
   SessionEvent,
+  SessionExport,
   SessionSnapshot,
   SessionSummary,
   SkillsResponse,
@@ -219,6 +220,17 @@ export class LocalSessionClient implements OpenContinueClient {
     if (!this.store.delete(sessionId)) {
       throw new ClientHttpError(404, "session not found")
     }
+  }
+
+  async exportSession(sessionId: string): Promise<SessionExport> {
+    const exported = this.store.exportSession(sessionId)
+    if (!exported) throw new ClientHttpError(404, "session not found")
+    return exported
+  }
+
+  async importSession(data: SessionExport): Promise<SessionSnapshot> {
+    const imported = this.store.importSession(data)
+    return this.snapshot(imported.id)
   }
 
   async createSession(

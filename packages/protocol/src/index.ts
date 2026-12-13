@@ -370,4 +370,16 @@ export const SessionSnapshot = z.object({
   archived: z.boolean().optional(),
   messages: z.array(SessionMessage),
 })
+
+export const SessionExport = z.object({
+  version: z.literal(1),
+  session: z.object({
+    id: SessionId,
+    title: z.string(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  }),
+  events: z.array(SessionEvent),
+})
+export type SessionExport = z.infer<typeof SessionExport>
 export type SessionSnapshot = z.infer<typeof SessionSnapshot>

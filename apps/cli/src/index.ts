@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { readFile, writeFile } from "node:fs/promises"
 import { createInterface } from "node:readline/promises"
 
 import { Command } from "commander"
@@ -7,7 +8,11 @@ import { Command } from "commander"
 import { HttpSessionClient } from "@opencontinue/client"
 import { resolveProviderSettings } from "@opencontinue/config"
 import { createSessionStore } from "@opencontinue/core"
-import type { PermissionMode, SessionEvent } from "@opencontinue/protocol"
+import type {
+  PermissionMode,
+  SessionEvent,
+  SessionExport,
+} from "@opencontinue/protocol"
 import { createProvider } from "@opencontinue/providers"
 import { closeServer, startServer } from "@opencontinue/server"
 
@@ -391,6 +396,54 @@ async function sessionActionCommand(
   }
 }
 
+async function readStdin(): Promise<string> {
+  const chunks: Buffer[] = []
+  for await (const chunk of process.stdin) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+  }
+  return Buffer.concat(chunks).toString("utf8")
+}
+
+async function exportSessionCommand(
+  sessionId: string,
+  options: { url?: string; token?: string; output?: string },
+): Promise<void> {
+  const client = new HttpSessionClient({
+    baseUrl: options.url ?? "http://127.0.0.1:8787",
+    token: options.token ?? process.env.OPENCONTINUE_SERVER_TOKEN,
+  })
+  try {
+    const data = await client.exportSession(sessionId)
+    const text = `${JSON.stringify(data, null, 2)}\n`
+    if (options.output) {
+      await writeFile(options.output, text, "utf8")
+      console.log(`Exported ${sessionId} to ${options.output}`)
+    } else {
+      process.stdout.write(text)
+    }
+  } finally {
+    client.close()
+  }
+}
+
+async function importSessionCommand(
+  file: string,
+  options: { url?: string; token?: string },
+): Promise<void> {
+  const text = file === "-" ? await readStdin() : await readFile(file, "utf8")
+  const data = JSON.parse(text) as unknown
+  const client = new HttpSessionClient({
+    baseUrl: options.url ?? "http://127.0.0.1:8787",
+    token: options.token ?? process.env.OPENCONTINUE_SERVER_TOKEN,
+  })
+  try {
+    const snapshot = await client.importSession(data as SessionExport)
+    console.log(`Imported ${snapshot.id} · ${snapshot.title}`)
+  } finally {
+    client.close()
+  }
+}
+
 async function compactCommand(
   sessionId: string,
   options: { url?: string; token?: string },
@@ -595,6 +648,32 @@ function sessionCommandOptions(options: { url?: string; token?: string }) {
       process.env.OPENCONTINUE_SERVER_TOKEN,
   }
 }
+
+program
+  .command("export <id>")
+  .description("Export a session as JSON from a running server")
+  .option("--output <file>", "Write to a file instead of stdout")
+  .option("--url <url>", "Server URL", "http://127.0.0.1:8787")
+  .option("--token <token>", "Bearer token for the server")
+  .action(
+    (
+      id: string,
+      options: { url?: string; token?: string; output?: string },
+    ) =>
+      exportSessionCommand(id, {
+        ...sessionCommandOptions(options),
+        output: options.output,
+      }),
+  )
+
+program
+  .command("import <file>")
+  .description('Import a session JSON file, or "-" for stdin')
+  .option("--url <url>", "Server URL", "http://127.0.0.1:8787")
+  .option("--token <token>", "Bearer token for the server")
+  .action((file: string, options: { url?: string; token?: string }) =>
+    importSessionCommand(file, sessionCommandOptions(options)),
+  )
 
 program
   .command("rename <id> <title>")

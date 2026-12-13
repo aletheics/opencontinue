@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto"
+
 import { describe, expect, it, vi } from "vitest"
 
 import { MemorySessionStore } from "@opencontinue/core"
@@ -194,6 +196,75 @@ describe("agent API", () => {
         headers,
       })
       expect(missing.status).toBe(404)
+    } finally {
+      tasks.close()
+    }
+  })
+
+  it("exports a session and imports it under a new id", async () => {
+    const { app, store, tasks } = setup()
+    try {
+      const created = await app.request("/v1/sessions", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ title: "exported" }),
+      })
+      const session = (await created.json()) as { id: string }
+      await app.request(`/v1/sessions/${session.id}/messages`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ text: "hello" }),
+      })
+      await vi.waitFor(
+        () =>
+          expect(
+            store
+              .events(session.id)
+              .some((event) => event.type === "run.completed"),
+          ).toBe(true),
+        { timeout: 5_000 },
+      )
+
+      const exported = await app.request(`/v1/sessions/${session.id}/export`, {
+        headers,
+      })
+      expect(exported.status).toBe(200)
+      const data = (await exported.json()) as {
+        version: number
+        session: { id: string; title: string }
+        events: unknown[]
+      }
+      expect(data.version).toBe(1)
+      expect(data.session.title).toBe("exported")
+
+      const importedId = randomUUID()
+      const imported = await app.request("/v1/sessions/import", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          ...data,
+          session: { ...data.session, id: importedId, title: "imported" },
+        }),
+      })
+      expect(imported.status).toBe(201)
+      expect(await imported.json()).toMatchObject({
+        id: importedId,
+        title: "imported",
+        messages: [
+          { role: "user", text: "hello" },
+          { role: "assistant", text: "Echo: hello" },
+        ],
+      })
+
+      const duplicate = await app.request("/v1/sessions/import", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          ...data,
+          session: { ...data.session, id: importedId, title: "imported" },
+        }),
+      })
+      expect(duplicate.status).toBe(409)
     } finally {
       tasks.close()
     }

@@ -19,6 +19,7 @@ import {
   SelectAgentRequest,
   SelectModelRequest,
   SendMessageRequest,
+  SessionExport as SessionExportSchema,
   UpdateSessionRequest,
   type ReasoningEffort,
   type SessionEvent,
@@ -298,6 +299,29 @@ export function createApp(
     if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400)
     store.append(sessionId, { type: "model.selected", model: parsed.data.model })
     return c.json({ model: parsed.data.model })
+  })
+
+  app.post("/v1/sessions/import", async (c) => {
+    const body = await c.req.json().catch(() => ({}))
+    const parsed = SessionExportSchema.safeParse(body)
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.flatten() }, 400)
+    }
+    try {
+      const session = store.importSession(parsed.data)
+      return c.json(store.snapshot(session.id), 201)
+    } catch (error) {
+      return c.json(
+        { error: error instanceof Error ? error.message : String(error) },
+        409,
+      )
+    }
+  })
+
+  app.get("/v1/sessions/:id/export", (c) => {
+    const exported = store.exportSession(c.req.param("id"))
+    if (!exported) return c.json({ error: "session not found" }, 404)
+    return c.json(exported)
   })
 
   app.post("/v1/sessions/:id/fork", async (c) => {

@@ -8,6 +8,7 @@ import {
   type PermissionPolicy,
   type ReasoningEffort,
   type SessionEvent,
+  type SessionExport,
   type SessionSnapshot,
   type SessionSummary,
   type SkillsResponse,
@@ -77,6 +78,10 @@ export interface OpenContinueClient {
   ): Promise<SessionSnapshot>
   /** Delete a session and its events, when the transport supports it. */
   deleteSession?(sessionId: string): Promise<void>
+  /** Export a session and its events. */
+  exportSession?(sessionId: string): Promise<SessionExport>
+  /** Import an exported session as a new session. */
+  importSession?(data: SessionExport): Promise<SessionSnapshot>
   createSession(
     title?: string,
     selection?: SessionSelection,
@@ -314,6 +319,19 @@ export class HttpSessionClient implements OpenContinueClient {
   async deleteSession(sessionId: string): Promise<void> {
     await this.request(`/v1/sessions/${encodeURIComponent(sessionId)}`, {
       method: "DELETE",
+    })
+  }
+
+  async exportSession(sessionId: string): Promise<SessionExport> {
+    return this.request(
+      `/v1/sessions/${encodeURIComponent(sessionId)}/export`,
+    )
+  }
+
+  async importSession(data: SessionExport): Promise<SessionSnapshot> {
+    return this.request("/v1/sessions/import", {
+      method: "POST",
+      body: JSON.stringify(data),
     })
   }
 

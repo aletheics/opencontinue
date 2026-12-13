@@ -85,7 +85,8 @@ Legend: **done**, **partial**, **planned**, **out**.
 
 ### 3.4 Sessions
 
-- **done** create, list, resume, fork, export/import, event replay.
+- **done** create, list, resume, fork, export/import (store, HTTP, CLI), event
+  replay.
 - **done** rename, delete, archive/unarchive (store, HTTP, CLI).
 - **planned** TUI session actions and live rename notifications.
 - **done** manual compaction: `/compact`, `opencontinue compact <id>`, and
@@ -131,9 +132,9 @@ Legend: **done**, **partial**, **planned**, **out**.
   and server entrypoints.
 - **planned** `run` flags `--session`, `--continue`, `--fork`, `--file`,
   `--format json`.
-- **done** `sessions`, `rename`, `archive`, `unarchive`, `delete`, `compact`.
-- **planned** `models`, `agent list`, `session export/import`, `stats`, `mcp`,
-  `auth`.
+- **done** `sessions`, `rename`, `archive`, `unarchive`, `delete`, `compact`,
+  `export`, `import`.
+- **planned** `models`, `agent list`, `stats`, `mcp`, `auth`.
 - **out** `upgrade`, `service`, `machine`, `pair`, `acp`.
 
 ### 3.9 Server API
@@ -144,7 +145,8 @@ Legend: **done**, **partial**, **planned**, **out**.
   `POST /v1/sessions/:id/model`, permission `decision` replies.
 - **done** `PATCH /v1/sessions/:id` (title, archived), `DELETE
   /v1/sessions/:id`, and `?archived=1` listing.
-- **done** `POST /v1/sessions/:id/compact`.
+- **done** `POST /v1/sessions/:id/compact`,
+  `GET /v1/sessions/:id/export`, `POST /v1/sessions/import`.
 - **planned** models, revert, stats, config reload.
 
 ## 4. Delivery order
@@ -172,7 +174,7 @@ Each item is one commit-sized slice with tests.
 
 7. **Rename/delete/archive** with HTTP and CLI (TUI dialog pending).
 8. **Revert/undo** with prompt restore.
-9. **Export/import formats** and JSONL event import.
+9. **Export/import formats** and JSONL event import (JSON round trip done).
 
 ### P3 — providers and catalog
 
