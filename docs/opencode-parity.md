@@ -69,7 +69,7 @@ Legend: **done**, **partial**, **planned**, **out**.
 | webfetch | done | http(s), redirects, readable text, timeout, rule-gated |
 | websearch | planned | provider-backed search |
 | question | planned | structured user questions |
-| subagent | planned | child sessions, background report |
+| subagent | done | blocking child session; parent-linked permissions; depth 1 |
 | skill | done | discovers `SKILL.md` and loads instructions on demand |
 | wait / cancel | planned | background job control |
 | session search / meta | out for now | later |
@@ -185,7 +185,8 @@ Each item is one commit-sized slice with tests.
 12. **MCP client** (stdio first) and namespaced tools.
 13. **Skills** discovery and activation (done: workspace and global files;
     config/URL sources later).
-14. **Subagent** tool with child sessions.
+14. **Subagent** tool with child sessions (done blocking; streaming a
+    background report to the parent is later).
 15. **Commands** from config/markdown with `$ARGUMENTS`.
 16. **Plugin hooks** (local packages only).
 

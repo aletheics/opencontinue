@@ -10,7 +10,11 @@ import type {
 } from "@opencontinue/providers"
 import type { PermissionGate, ToolRegistry } from "@opencontinue/tools"
 
-import type { AgentDefinition } from "./agents.js"
+import {
+  composeSystemPrompt,
+  resolveAgent,
+  type AgentDefinition,
+} from "./agents.js"
 import type { BackgroundTaskManager } from "./background.js"
 import { projectHistory } from "./history.js"
 
@@ -29,6 +33,12 @@ export type RunAgentOptions = {
   systemPrompt?: string
   /** Selected agent: supplies the step budget and the run attribution. */
   agent?: AgentDefinition
+  /** Agents a subagent tool may select. */
+  agents?: readonly AgentDefinition[]
+  /** System prompt without the agent prompt, for child sessions. */
+  baseSystemPrompt?: string
+  /** Nesting depth; child sessions start at 1 and cannot nest further. */
+  depth?: number
   /** Model reference used for this run, when known. */
   model?: string
   signal?: AbortSignal
@@ -54,6 +64,67 @@ export async function runAgent(options: RunAgentOptions): Promise<void> {
   if (systemPrompt) history.unshift({ role: "system", content: systemPrompt })
 
   const runId = randomUUID()
+  const depth = options.depth ?? 0
+  const subagent =
+    depth >= 1
+      ? undefined
+      : {
+          async run(request: {
+            description: string
+            prompt: string
+            agent?: string
+          }) {
+            const candidates =
+              options.agents ?? (options.agent ? [options.agent] : [])
+            const childAgent = resolveAgent(
+              candidates,
+              request.agent,
+              options.agent?.id,
+            )
+            if (request.agent && childAgent.id !== request.agent) {
+              throw new Error(`Unknown subagent agent: ${request.agent}`)
+            }
+
+            const child = store.create(`Subagent: ${request.description}`)
+            store.append(child.id, {
+              type: "agent.selected",
+              agent: childAgent.id,
+            })
+            if (options.model) {
+              store.append(child.id, {
+                type: "model.selected",
+                model: options.model,
+              })
+            }
+            store.append(child.id, {
+              type: "message.user",
+              text: request.prompt,
+            })
+            options.permissions.linkSession?.(child.id, sessionId)
+
+            await runAgent({
+              ...options,
+              sessionId: child.id,
+              agent: childAgent,
+              depth: depth + 1,
+              maxSteps: childAgent.steps,
+              systemPrompt: request.agent
+                ? composeSystemPrompt(
+                    options.baseSystemPrompt ?? options.systemPrompt ?? "",
+                    childAgent,
+                    "",
+                  )
+                : (options.systemPrompt ?? ""),
+            })
+
+            const output =
+              [...projectHistory(store.events(child.id))]
+                .reverse()
+                .find((message) => message.role === "assistant")?.content ??
+              "(the subagent produced no output)"
+            return { sessionId: child.id, output }
+          },
+        }
 
   try {
     store.append(sessionId, {
@@ -144,6 +215,7 @@ export async function runAgent(options: RunAgentOptions): Promise<void> {
             env: options.env,
             blockedPaths: options.blockedPaths,
             background: options.backgroundTasks,
+            ...(subagent === undefined ? {} : { subagent }),
           },
           permissions,
         )

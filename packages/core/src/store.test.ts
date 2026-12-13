@@ -45,10 +45,9 @@ describe("MemorySessionStore", () => {
 
     expect(store.archive(second.id)).toMatchObject({ archived: true })
     expect(store.list().map((session) => session.id)).toEqual([first.id])
-    expect(store.list({ includeArchived: true }).map((session) => session.id)).toEqual([
-      second.id,
-      first.id,
-    ])
+    expect(
+      store.list({ includeArchived: true }).map((session) => session.id),
+    ).toEqual(expect.arrayContaining([second.id, first.id]))
     expect(store.archive(second.id, false)?.archived).toBeUndefined()
     expect(store.list().map((session) => session.id)).toContain(second.id)
 

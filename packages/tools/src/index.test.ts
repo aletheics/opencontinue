@@ -322,6 +322,7 @@ describe("tools", () => {
       "bash",
       "webfetch",
       "patch",
+      "subagent",
       "todo",
     ])
   })

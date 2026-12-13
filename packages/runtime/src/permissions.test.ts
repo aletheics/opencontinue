@@ -415,6 +415,47 @@ describe("permission rules", () => {
     ).resolves.toMatchObject({ approved: true, reason: "allow" })
   })
 
+  it("shows a child session's request on the parent and saves always for both", async () => {
+    const store = new MemorySessionStore()
+    const parent = store.create()
+    const child = store.create()
+    const broker = new PermissionBroker(store, "confirm")
+    broker.linkSession(child.id, parent.id)
+
+    const pending = broker.authorize(writeTool, { path: "a.txt" }, {
+      workspace: process.cwd(),
+      sessionId: child.id,
+    })
+    await vi.waitFor(() =>
+      expect(
+        store
+          .events(parent.id)
+          .some((event) => event.type === "permission.requested"),
+      ).toBe(true),
+    )
+    expect(
+      store
+        .events(child.id)
+        .some((event) => event.type === "permission.requested"),
+    ).toBe(false)
+
+    const request = store
+      .events(parent.id)
+      .find((event) => event.type === "permission.requested")
+    if (request?.type !== "permission.requested") throw new Error("request missing")
+    expect(broker.resolveReply(request.requestId, "always", undefined, parent.id)).toBe(
+      true,
+    )
+    await expect(pending).resolves.toMatchObject({ approved: true })
+
+    await expect(
+      broker.authorize(writeTool, { path: "b.txt" }, {
+        workspace: process.cwd(),
+        sessionId: child.id,
+      }),
+    ).resolves.toMatchObject({ approved: true, reason: "allow" })
+  })
+
   it("asks before an env file even for a read tool", async () => {
     const store = new MemorySessionStore()
     const session = store.create()

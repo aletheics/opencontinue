@@ -38,7 +38,10 @@ const EMPTY_POLICY: PermissionPolicy = { allow: [], ask: [], deny: [] }
 type PermissionReply = "once" | "always" | "reject"
 
 type Pending = {
+  /** Session whose transcript shows the request (the parent for a child run). */
   sessionId: string
+  /** Child session that made the request, when it was linked to a parent. */
+  childSessionId?: string
   tool: string
   action: string
   settle: (approved: boolean, reply?: PermissionReply, message?: string) => void
@@ -120,6 +123,7 @@ export function permissionResources(name: string, input: unknown): string[] {
   const text = (key: string): string | undefined =>
     typeof value[key] === "string" ? (value[key] as string) : undefined
   if (name === "patch") return patchResources(text("patch"))
+  if (name === "subagent") return [text("agent") ?? "default"]
   const resource =
     name === "bash" || name === "shell"
       ? text("command")
@@ -210,6 +214,7 @@ export class PermissionBroker implements PermissionGate {
   private readonly pending = new Map<string, Pending>()
   private readonly sessionAllow = new Map<string, Set<string>>()
   private readonly savedRules = new Map<string, PermissionRule[]>()
+  private readonly parents = new Map<string, string>()
   private readonly rules: PermissionRule[]
   private readonly rulesForSession:
     | ((sessionId: string) => readonly PermissionRule[])
@@ -270,6 +275,14 @@ export class PermissionBroker implements PermissionGate {
     allowed.add(tool)
     this.sessionAllow.set(sessionId, allowed)
     this.allowActionForSession(sessionId, permissionActionForTool(tool))
+  }
+
+  /**
+   * Show a child session's permission requests on its parent's card, so a
+   * blocking subagent run can still be approved from the visible session.
+   */
+  linkSession(childSessionId: string, parentSessionId: string): void {
+    this.parents.set(childSessionId, parentSessionId)
   }
 
   /** Remember one action for one session, as "Allow always" does. */
@@ -366,7 +379,8 @@ export class PermissionBroker implements PermissionGate {
     const requestId = randomUUID()
     const action = permissionActionForTool(tool.name)
     const resources = permissionResources(tool.name, input)
-    this.store.append(context.sessionId, {
+    const targetSession = this.parents.get(context.sessionId) ?? context.sessionId
+    this.store.append(targetSession, {
       type: "permission.requested",
       requestId,
       tool: tool.name,
@@ -393,7 +407,7 @@ export class PermissionBroker implements PermissionGate {
         if (timer) clearTimeout(timer)
         context.signal?.removeEventListener("abort", onAbort)
         this.pending.delete(requestId)
-        this.store.append(context.sessionId, {
+        this.store.append(targetSession, {
           type: "permission.resolved",
           requestId,
           approved,
@@ -405,7 +419,10 @@ export class PermissionBroker implements PermissionGate {
 
       timer = setTimeout(() => settle(false, "reject"), 5 * 60_000)
       this.pending.set(requestId, {
-        sessionId: context.sessionId,
+        sessionId: targetSession,
+        ...(targetSession === context.sessionId
+          ? {}
+          : { childSessionId: context.sessionId }),
         tool: tool.name,
         action,
         settle,
@@ -422,10 +439,17 @@ export class PermissionBroker implements PermissionGate {
   resolve(requestId: string, approved: boolean, sessionId?: string): boolean {
     const pending = this.pending.get(requestId)
     if (!pending) return false
-    if (sessionId && pending.sessionId !== sessionId) return false
+    if (!this.matches(pending, sessionId)) return false
 
     pending.settle(approved)
     return true
+  }
+
+  private matches(pending: Pending, sessionId?: string): boolean {
+    if (!sessionId) return true
+    return (
+      pending.sessionId === sessionId || pending.childSessionId === sessionId
+    )
   }
 
   /** Resolve a pending request with OpenCode's once / always / reject replies. */
@@ -437,10 +461,13 @@ export class PermissionBroker implements PermissionGate {
   ): boolean {
     const pending = this.pending.get(requestId)
     if (!pending) return false
-    if (sessionId && pending.sessionId !== sessionId) return false
+    if (!this.matches(pending, sessionId)) return false
 
     if (reply === "always") {
       this.allowActionForSession(pending.sessionId, pending.action)
+      if (pending.childSessionId) {
+        this.allowActionForSession(pending.childSessionId, pending.action)
+      }
     }
     pending.settle(reply !== "reject", reply, message)
     return true

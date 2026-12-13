@@ -400,6 +400,8 @@ export function createApp(
       permissions,
       workspace,
       agent,
+      agents,
+      baseSystemPrompt: systemPrompt,
       ...(model === undefined ? {} : { model }),
       reasoningEffort: reasoning.effort,
       signal: controller.signal,

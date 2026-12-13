@@ -9,6 +9,7 @@ import type { ChatMessage, ChatProvider } from "@opencontinue/providers"
 import { ToolRegistry, type PermissionGate } from "@opencontinue/tools"
 
 import { DEFAULT_SYSTEM_PROMPT, runAgent } from "./agent.js"
+import { builtinAgents } from "./agents.js"
 import { PermissionBroker } from "./permissions.js"
 
 const allowAll: PermissionGate = {
@@ -492,6 +493,152 @@ describe("runAgent", () => {
     })
     expect(types).not.toContain("tool.completed")
     await expect(readFile(path.join(workspace, "marker.txt"), "utf8")).rejects.toThrow()
+  })
+
+  it("runs a subagent in a child session and returns its answer", async () => {
+    const workspace = await makeWorkspace()
+    const store = new MemorySessionStore()
+    const session = store.create()
+    store.append(session.id, { type: "message.user", text: "delegate" })
+
+    let parentStep = 0
+    const provider: ChatProvider = {
+      id: "fake",
+      model: "fake",
+      async *streamChat(request) {
+        const lastUser = [...request.messages]
+          .reverse()
+          .find((message) => message.role === "user")
+        if (lastUser?.content === "child task") {
+          yield { type: "text", text: "child result" }
+          return
+        }
+        parentStep++
+        if (parentStep === 1) {
+          yield {
+            type: "tool_call",
+            call: {
+              id: "call_1",
+              name: "subagent",
+              arguments: JSON.stringify({
+                description: "research",
+                prompt: "child task",
+              }),
+            },
+          }
+          return
+        }
+        yield { type: "text", text: "parent done" }
+      },
+    }
+
+    await runAgent({
+      store,
+      sessionId: session.id,
+      provider,
+      tools: new ToolRegistry(),
+      permissions: allowAll,
+      workspace,
+      agent: builtinAgents()[0],
+      agents: builtinAgents(),
+    })
+
+    const children = store
+      .list()
+      .filter((item) => item.id !== session.id)
+    expect(children).toHaveLength(1)
+    const child = store.get(children[0]!.id)!
+    expect(child.title).toContain("Subagent: research")
+    expect(store.snapshot(child.id)?.messages).toEqual([
+      { role: "user", text: "child task" },
+      { role: "assistant", text: "child result" },
+    ])
+    expect(
+      store
+        .events(session.id)
+        .find((event) => event.type === "tool.completed"),
+    ).toMatchObject({
+      output: expect.stringContaining("child result"),
+    })
+    expect(store.snapshot(session.id)?.messages.at(-1)).toEqual({
+      role: "assistant",
+      text: "parent done",
+    })
+  })
+
+  it("does not let a subagent spawn another subagent", async () => {
+    const workspace = await makeWorkspace()
+    const store = new MemorySessionStore()
+    const session = store.create()
+    store.append(session.id, { type: "message.user", text: "delegate" })
+
+    let parentStep = 0
+    let childStep = 0
+    const provider: ChatProvider = {
+      id: "fake",
+      model: "fake",
+      async *streamChat(request) {
+        const lastUser = [...request.messages]
+          .reverse()
+          .find((message) => message.role === "user")
+        if (lastUser?.content === "child task") {
+          childStep++
+          if (childStep === 1) {
+            yield {
+              type: "tool_call",
+              call: {
+                id: "call_1",
+                name: "subagent",
+                arguments: JSON.stringify({
+                  description: "nested",
+                  prompt: "grandchild",
+                }),
+              },
+            }
+            return
+          }
+          yield { type: "text", text: "child done" }
+          return
+        }
+        parentStep++
+        if (parentStep === 1) {
+          yield {
+            type: "tool_call",
+            call: {
+              id: "call_2",
+              name: "subagent",
+              arguments: JSON.stringify({
+                description: "child",
+                prompt: "child task",
+              }),
+            },
+          }
+          return
+        }
+        yield { type: "text", text: "parent done" }
+      },
+    }
+
+    await runAgent({
+      store,
+      sessionId: session.id,
+      provider,
+      tools: new ToolRegistry(),
+      permissions: allowAll,
+      workspace,
+      agent: builtinAgents()[0],
+      agents: builtinAgents(),
+    })
+
+    const child = store
+      .list()
+      .find((item) => item.id !== session.id)
+    expect(child).toBeDefined()
+    expect(
+      store
+        .events(child!.id)
+        .find((event) => event.type === "tool.failed"),
+    ).toMatchObject({ error: expect.stringContaining("not available") })
   })
 
   it("records a failed run", async () => {

@@ -302,6 +302,8 @@ export class LocalSessionClient implements OpenContinueClient {
       workspace: this.workspace,
       systemPrompt: composeSystemPrompt(this.systemPrompt, agent, ""),
       agent,
+      agents: this.agents,
+      baseSystemPrompt: this.systemPrompt,
       ...(model === undefined ? {} : { model }),
       reasoningEffort: this.reasoningEffort,
       signal: controller.signal,

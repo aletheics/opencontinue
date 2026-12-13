@@ -47,6 +47,21 @@ export type BackgroundTaskStarter = {
   runForeground?(input: ForegroundShellInput): Promise<ToolOutput>
 }
 
+export type SubagentRequest = {
+  description: string
+  prompt: string
+  agent?: string
+}
+
+export type SubagentResult = {
+  sessionId: string
+  output: string
+}
+
+export type SubagentRunner = {
+  run(request: SubagentRequest): Promise<SubagentResult>
+}
+
 export type ToolContext = {
   workspace: string
   sessionId: string
@@ -59,6 +74,8 @@ export type ToolContext = {
   blockedPaths?: readonly string[]
   /** Present when the transport can own tasks that outlive the tool call. */
   background?: BackgroundTaskStarter
+  /** Present when the runtime can run a child agent session. */
+  subagent?: SubagentRunner
 }
 
 export type ToolOutput =
@@ -115,6 +132,8 @@ export interface PermissionGate {
     input: unknown,
     context: ToolContext,
   ): Promise<boolean | PermissionDecision>
+  /** Route a child session's prompts to its parent's permission card. */
+  linkSession?(childSessionId: string, parentSessionId: string): void
 }
 
 const MAX_READ_LINES = 2000
@@ -600,6 +619,45 @@ export const patchTool: Tool = {
   },
 }
 
+const MAX_SUBAGENT_OUTPUT = 20_000
+
+const subagentInput = z.object({
+  description: z
+    .string()
+    .min(1)
+    .max(120)
+    .describe("Short 3-5 word label shown to the user"),
+  prompt: z.string().min(1).describe("Complete task for the child agent"),
+  agent: z
+    .string()
+    .optional()
+    .describe("Agent id for the child session; defaults to the current agent"),
+})
+
+export const subagentTool: Tool = {
+  name: "subagent",
+  description:
+    "Run a focused task in a child session and return its final answer. Use for independent research or a self-contained side task; the child cannot spawn another subagent.",
+  capability: "execute",
+  input: subagentInput,
+  async execute(raw, context) {
+    const { description, prompt, agent } = subagentInput.parse(raw)
+    if (!context.subagent) {
+      throw new Error("Subagents are not available in this transport")
+    }
+    const result = await context.subagent.run({
+      description,
+      prompt,
+      ...(agent === undefined ? {} : { agent }),
+    })
+    const output =
+      result.output.length > MAX_SUBAGENT_OUTPUT
+        ? `${result.output.slice(0, MAX_SUBAGENT_OUTPUT)}\n...(truncated)`
+        : result.output
+    return `Subagent ${description} finished in session ${result.sessionId}.\n\n${output}`
+  },
+}
+
 const todoStatus = z.enum(["pending", "in_progress", "completed"])
 
 const todoInput = z.object({
@@ -833,6 +891,7 @@ export class ToolRegistry {
       bashTool,
       webfetchTool,
       patchTool,
+      subagentTool,
       todoTool,
     ],
   ) {
