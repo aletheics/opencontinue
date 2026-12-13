@@ -512,7 +512,7 @@ describe("TUI", () => {
       />,
     )
     const toolFrame = tool.lastFrame() ?? ""
-    expect(toolFrame).toContain("↳ Bash(echo hi)")
+    expect(toolFrame).toContain("● Bash(echo hi)")
     expect(toolFrame).toContain("⎿")
     expect(toolFrame).toContain("ctrl+o to expand")
     expect(toolFrame).toContain("Allowed by auto mode")
@@ -527,7 +527,7 @@ describe("TUI", () => {
         leading={false}
       />,
     )
-    expect(user.lastFrame() ?? "").toContain("› fix the bug")
+    expect(user.lastFrame() ?? "").toContain("> fix the bug")
     user.unmount()
 
     const assistant = render(
@@ -539,7 +539,7 @@ describe("TUI", () => {
       />,
     )
     const assistantFrame = assistant.lastFrame() ?? ""
-    expect(assistantFrame).toContain("● first")
+    expect(assistantFrame).toContain("⏺ first")
     expect(assistantFrame).toContain("  second")
     assistant.unmount()
 
@@ -629,7 +629,7 @@ describe("TUI", () => {
     )
     const frame = view.lastFrame() ?? ""
 
-    expect(frame).toContain("↳ Update(src/app.ts)")
+    expect(frame).toContain("● Update(src/app.ts)")
     expect(frame).toContain("Added 1 line, removed 1 line")
     expect(frame).toContain("@@ -1,2 +1,2 @@")
     expect(frame).toContain("1 1   context")
@@ -687,7 +687,7 @@ describe("TUI", () => {
       await ready(lastFrame)
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("count tokens")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› count tokens"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> count tokens"))
       stdin.write("\r")
 
       await vi.waitFor(() => expect(output(frames)).toContain("used tokens"), {
@@ -695,7 +695,7 @@ describe("TUI", () => {
       })
 
       stdin.write("/usage")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› /usage"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> /usage"))
       stdin.write("\r")
       await vi.waitFor(() =>
         expect(output(frames)).toContain("Tokens · 150 total"),
@@ -716,20 +716,20 @@ describe("TUI", () => {
       await ready(lastFrame)
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("draft prompt")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› draft prompt"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> draft prompt"))
 
       stdin.write("\u0013")
       await vi.waitFor(() =>
         expect(output(frames)).toContain("Stashed the current prompt"),
       )
-      expect(lastFrame()).not.toContain("› draft prompt")
+      expect(lastFrame()).not.toContain("> draft prompt")
 
       stdin.write("\u0013")
       await vi.waitFor(() => expect(lastFrame()).toContain("Stashed prompts (1)"))
       expect(lastFrame()).toContain("draft prompt")
 
       stdin.write("\r")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› draft prompt"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> draft prompt"))
     } finally {
       unmount()
     }
@@ -755,7 +755,7 @@ describe("TUI", () => {
     const { stdin, lastFrame, unmount } = render(<App options={{ readonly: true }} />)
 
     await vi.waitFor(() => {
-      expect(lastFrame()).toContain("› DeepSeek")
+      expect(lastFrame()).toContain("❯ DeepSeek")
     })
 
     stdin.write("\r")
@@ -796,7 +796,7 @@ describe("TUI", () => {
     try {
       await ready(lastFrame)
       stdin.write("/model")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› /model"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> /model"))
       stdin.write("\r")
       await vi.waitFor(() => expect(lastFrame()).toContain("Select a provider"))
       stdin.write("\r")
@@ -809,7 +809,7 @@ describe("TUI", () => {
         expect(lastFrame()).toContain("Select a model · OpenAI (GPT) · /deep/ (1/1)")
       })
       expect(lastFrame()).toContain("deepseek-chat")
-      expect(lastFrame()).not.toContain("› gpt-6.2")
+      expect(lastFrame()).not.toContain("> gpt-6.2")
     } finally {
       unmount()
       await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -835,7 +835,7 @@ describe("TUI", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("/resume")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› /resume"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> /resume"))
       stdin.write("\r")
       await vi.waitFor(() => expect(lastFrame()).toContain("Resume a session"))
       expect(lastFrame()).toContain("Previous work")
@@ -843,7 +843,7 @@ describe("TUI", () => {
       stdin.write("previous")
       await vi.waitFor(() => expect(lastFrame()).toContain("/previous/"))
       stdin.write("\r")
-      await vi.waitFor(() => expect(output(frames)).toContain("› remember this"), {
+      await vi.waitFor(() => expect(output(frames)).toContain("> remember this"), {
         timeout: 5000,
       })
       expect(output(frames)).toContain("Restored session")
@@ -873,7 +873,7 @@ describe("TUI", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("/resume")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› /resume"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> /resume"))
       stdin.write("\r")
       await vi.waitFor(() => expect(lastFrame()).toContain("Resume a session"))
       expect(lastFrame()).toContain("fix the parser")
@@ -881,7 +881,7 @@ describe("TUI", () => {
       stdin.write("parser")
       await vi.waitFor(() => expect(lastFrame()).toContain("/parser/"))
       stdin.write("\r")
-      await vi.waitFor(() => expect(output(frames)).toContain("› fix the parser"), {
+      await vi.waitFor(() => expect(output(frames)).toContain("> fix the parser"), {
         timeout: 5000,
       })
     } finally {
@@ -904,10 +904,10 @@ describe("TUI", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("change it")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› change it"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> change it"))
       stdin.write("\r")
 
-      await vi.waitFor(() => expect(lastFrame()).toContain("? Permission required"), {
+      await vi.waitFor(() => expect(lastFrame()).toContain("Do you want to proceed?"), {
         timeout: 5000,
       })
       expect(lastFrame()).toContain("note.txt")
@@ -935,15 +935,17 @@ describe("TUI", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("run it")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› run it"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> run it"))
 
       stdin.write("\r")
-      await vi.waitFor(() => expect(lastFrame()).toContain("? Permission required"), {
+      await vi.waitFor(() => expect(lastFrame()).toContain("Do you want to proceed?"), {
         timeout: 5000,
       })
       expect(lastFrame()).toContain("echo hi")
       expect(lastFrame()).toContain("Working directory:")
-      expect(lastFrame()).toContain("Always allow this tool for this session")
+      expect(lastFrame()).toContain(
+        "Yes, and don't ask again for this tool in this session",
+      )
 
       stdin.write("a")
       await vi.waitFor(() => expect(output(frames)).toContain("done"), { timeout: 5000 })
@@ -954,7 +956,7 @@ describe("TUI", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("/checkpoints")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› /checkpoints"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> /checkpoints"))
       stdin.write("\r")
       await vi.waitFor(() =>
         expect(output(frames)).toContain("◆ Checkpoints · 1"),
@@ -982,7 +984,7 @@ describe("TUI", () => {
       await ready(lastFrame)
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("!echo shell-hi")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› !echo shell-hi"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> !echo shell-hi"))
       stdin.write("\r")
 
       await vi.waitFor(
@@ -1019,7 +1021,7 @@ describe("TUI", () => {
       await ready(lastFrame)
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("run it")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› run it"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> run it"))
       stdin.write("\r")
 
       await vi.waitFor(
@@ -1064,7 +1066,7 @@ describe("TUI", () => {
       await ready(lastFrame)
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("start it")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› start it"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> start it"))
       stdin.write("\r")
 
       await vi.waitFor(
@@ -1107,7 +1109,7 @@ describe("TUI", () => {
       await ready(lastFrame)
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("start it")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› start it"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> start it"))
       stdin.write("\r")
 
       await vi.waitFor(
@@ -1153,10 +1155,10 @@ describe("TUI", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("fail")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› fail"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> fail"))
       stdin.write("\r")
 
-      await vi.waitFor(() => expect(lastFrame()).toContain("? Permission required"), {
+      await vi.waitFor(() => expect(lastFrame()).toContain("Do you want to proceed?"), {
         timeout: 5000,
       })
       stdin.write("y")
@@ -1189,11 +1191,11 @@ describe("TUI", () => {
 
     try {
       await ready(lastFrame)
-      expect(lastFrame()).toContain("⟳ Auto")
+      expect(lastFrame()).toContain("▸▸ auto mode on")
 
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("run it")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› run it"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> run it"))
       stdin.write("\r")
 
       await vi.waitFor(
@@ -1205,7 +1207,7 @@ describe("TUI", () => {
         { timeout: 5000 },
       )
       expect(output(frames)).toContain("Bash(echo hi)")
-      expect(output(frames)).not.toContain("Permission required")
+      expect(output(frames)).not.toContain("Do you want to proceed?")
     } finally {
       unmount()
       await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -1230,7 +1232,7 @@ describe("TUI", () => {
       expect(lastFrame()).not.toContain("show commands")
 
       stdin.write("\t")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› /resume"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> /resume"))
 
       stdin.write("\u001b")
       await ready(lastFrame)
@@ -1285,14 +1287,14 @@ describe("TUI", () => {
       )
 
       stdin.write(" world")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› /hello world"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> /hello world"))
       stdin.write("\r")
 
       await vi.waitFor(
         () => expect(output(frames)).toContain("hello from tui"),
         { timeout: 5000 },
       )
-      expect(output(frames)).toContain("› Greet world in one line.")
+      expect(output(frames)).toContain("> Greet world in one line.")
     } finally {
       unmount()
       await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -1320,7 +1322,7 @@ describe("TUI", () => {
 
       stdin.write("\t")
       await vi.waitFor(() =>
-        expect(lastFrame()).toContain("› look @src/app.ts"),
+        expect(lastFrame()).toContain("> look @src/app.ts"),
       )
       expect(lastFrame()).not.toContain("+ src/app.ts")
     } finally {
@@ -1349,7 +1351,7 @@ describe("TUI", () => {
       )
 
       stdin.write("\t")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› @src/"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> @src/"))
     } finally {
       unmount()
       await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -1364,12 +1366,12 @@ describe("TUI", () => {
     const first = render(<App options={{}} />)
     try {
       await ready(first.lastFrame)
-      expect(first.lastFrame()).toContain("◈ Manual")
+      expect(first.lastFrame()).toContain("▸▸ manual mode")
 
       first.stdin.write("/mode")
-      await vi.waitFor(() => expect(first.lastFrame()).toContain("› /mode"))
+      await vi.waitFor(() => expect(first.lastFrame()).toContain("> /mode"))
       first.stdin.write("\r")
-      await vi.waitFor(() => expect(first.lastFrame()).toContain("⟳ Auto"))
+      await vi.waitFor(() => expect(first.lastFrame()).toContain("▸▸ auto mode on"))
     } finally {
       first.unmount()
     }
@@ -1377,7 +1379,7 @@ describe("TUI", () => {
     const second = render(<App options={{}} />)
     try {
       await ready(second.lastFrame)
-      expect(second.lastFrame()).toContain("⟳ Auto")
+      expect(second.lastFrame()).toContain("▸▸ auto mode on")
     } finally {
       second.unmount()
       await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -1395,7 +1397,7 @@ describe("TUI", () => {
       await ready(lastFrame)
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("fix it")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› fix it"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> fix it"))
       stdin.write("\r")
 
       await vi.waitFor(() => expect(lastFrame()).toContain("Tasks · 1/2"), {
@@ -1449,7 +1451,7 @@ describe("TUI", () => {
       await ready(lastFrame)
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("/permissions")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› /permissions"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> /permissions"))
       stdin.write("\r")
 
       await vi.waitFor(() =>
@@ -1481,7 +1483,7 @@ describe("TUI", () => {
     try {
       await ready(lastFrame)
       stdin.write("/skills")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› /skills"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> /skills"))
       stdin.write("\r")
       await vi.waitFor(
         () => expect(output(frames)).toContain("checks — Use when running checks."),
@@ -1503,7 +1505,7 @@ describe("TUI", () => {
     try {
       await ready(lastFrame)
       stdin.write("hello")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› hello"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> hello"))
       stdin.write("\r")
       await vi.waitFor(
         () => expect(output(frames)).toContain("hello from tui"),
@@ -1515,7 +1517,7 @@ describe("TUI", () => {
       )
 
       stdin.write("/compact")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› /compact"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> /compact"))
       stdin.write("\r")
       await vi.waitFor(
         () => expect(output(frames)).toContain("Compacted through event"),
@@ -1538,7 +1540,7 @@ describe("TUI", () => {
       await ready(lastFrame)
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("block")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› block"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> block"))
       stdin.write("\r")
 
       await vi.waitFor(() =>
@@ -1572,7 +1574,7 @@ describe("TUI", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("hi")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› hi"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> hi"))
       stdin.write("\r")
       await vi.waitFor(() => expect(output(frames)).toContain("hello from tui"), {
         timeout: 5000,
@@ -1580,7 +1582,7 @@ describe("TUI", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("/tui default")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› /tui default"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> /tui default"))
       stdin.write("\r")
       await vi.waitFor(() =>
         expect(output(frames)).toContain("Inline renderer enabled."),
@@ -1589,7 +1591,7 @@ describe("TUI", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("/tui fullscreen")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› /tui fullscreen"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> /tui fullscreen"))
       stdin.write("\r")
       await vi.waitFor(() =>
         expect(output(frames)).toContain("Fullscreen renderer enabled"),
@@ -1613,7 +1615,7 @@ describe("TUI", () => {
       await ready(lastFrame)
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("stream")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› stream"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> stream"))
       stdin.write("\r")
 
       await vi.waitFor(() => expect(output(frames)).toContain("line 29"), {
@@ -1649,7 +1651,7 @@ describe("TUI", () => {
       await ready(lastFrame)
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("wait")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› wait"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> wait"))
       stdin.write("\r")
 
       await vi.waitFor(
@@ -1687,7 +1689,7 @@ describe("TUI", () => {
       await ready(lastFrame)
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("hi")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› hi"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> hi"))
       stdin.write("\r")
       await vi.waitFor(() => expect(output(frames)).toContain("hello from tui"), {
         timeout: 5000,
@@ -1695,7 +1697,7 @@ describe("TUI", () => {
       await vi.waitFor(() => expect(output(frames)).toContain("Checkpoint saved"))
 
       stdin.write("/rewind")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› /rewind"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> /rewind"))
       stdin.write("\r")
       await vi.waitFor(() =>
         expect(lastFrame()).toContain("Fork from a checkpoint"),
@@ -1740,7 +1742,7 @@ describe("TUI", () => {
       await ready(lastFrame)
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("/diff")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› /diff"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> /diff"))
       stdin.write("\r")
 
       await vi.waitFor(() => expect(output(frames)).toContain("◆ Diff"), {
@@ -1774,7 +1776,7 @@ describe("TUI", () => {
       for (const expected of ["Low", "Medium", "High", "Auto", "Low"]) {
         await new Promise((resolve) => setTimeout(resolve, 0))
         first.stdin.write("/reasoning")
-        await vi.waitFor(() => expect(first.lastFrame()).toContain("› /reasoning"))
+        await vi.waitFor(() => expect(first.lastFrame()).toContain("> /reasoning"))
         first.stdin.write("\r")
         await vi.waitFor(() =>
           expect(first.lastFrame()).toContain(`Reasoning effort: ${expected}`),
@@ -1812,14 +1814,14 @@ describe("TUI", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("stream")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› stream"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> stream"))
       stdin.write("\r")
 
-      await vi.waitFor(() => expect(lastFrame()).toContain("● line 0"), {
+      await vi.waitFor(() => expect(lastFrame()).toContain("⏺ line 0"), {
         timeout: 5000,
       })
       expect(output(frames)).not.toContain("Worked for")
-      expect(lastFrame()).not.toContain("● line 1")
+      expect(lastFrame()).not.toContain("⏺ line 1")
 
       await vi.waitFor(() => expect(output(frames)).toContain("line 29"), {
         timeout: 5000,
@@ -1842,12 +1844,12 @@ describe("TUI", () => {
 
     try {
       await ready(lastFrame)
-      expect(lastFrame()).toContain("◈ Manual")
+      expect(lastFrame()).toContain("▸▸ manual mode")
 
-      for (const expected of ["⟳ Auto", "◎ Plan", "◈ Manual"]) {
+      for (const expected of ["▸▸ auto mode on", "▸▸ plan mode", "▸▸ manual mode"]) {
         await new Promise((resolve) => setTimeout(resolve, 0))
         stdin.write("/mode")
-        await vi.waitFor(() => expect(lastFrame()).toContain("› /mode"))
+        await vi.waitFor(() => expect(lastFrame()).toContain("> /mode"))
         stdin.write("\r")
         await vi.waitFor(() => expect(lastFrame()).toContain(expected))
       }
@@ -1875,7 +1877,7 @@ describe("TUI", () => {
       for (const [index, text] of ["alpha", "beta"].entries()) {
         await new Promise((resolve) => setTimeout(resolve, 0))
         stdin.write(text)
-        await vi.waitFor(() => expect(lastFrame()).toContain(`› ${text}`))
+        await vi.waitFor(() => expect(lastFrame()).toContain(`> ${text}`))
         stdin.write("\r")
         await vi.waitFor(() => {
           const count = output(frames).match(/hello from tui/g)?.length ?? 0
@@ -1898,7 +1900,7 @@ describe("TUI", () => {
       await vi.waitFor(() => expect(lastFrame()).not.toContain("History · /bet/"))
 
       stdin.write("!")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› beta!"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> beta!"))
     } finally {
       unmount()
       await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -1921,11 +1923,11 @@ describe("TUI", () => {
       expect(output(frames)).toContain("gpt-6.2 · OpenAI (GPT)")
       expect(output(frames)).toContain(path.basename(home))
       expect(output(frames)).not.toContain("Model")
-      expect(lastFrame()).toContain("Plan")
+      expect(lastFrame()).toContain("▸▸ plan mode")
 
       stdin.write("hi")
       await vi.waitFor(() => {
-        expect(lastFrame()).toContain("› hi")
+        expect(lastFrame()).toContain("> hi")
       })
 
       stdin.write("\r")
@@ -1938,13 +1940,13 @@ describe("TUI", () => {
 
       const frame = lastFrame() ?? ""
       expect(frame).toContain("Type a message…")
-      expect(frame).toContain("Plan")
+      expect(frame).toContain("▸▸ plan mode")
       expect(frame.split("\n").length).toBeLessThanOrEqual(24)
 
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("/help")
       await vi.waitFor(() => {
-        expect(lastFrame()).toContain("› /help")
+        expect(lastFrame()).toContain("> /help")
       })
       stdin.write("\r")
       await vi.waitFor(() => {
@@ -1970,7 +1972,7 @@ describe("TUI", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("hello")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› hello"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> hello"))
       stdin.write("\r")
       await vi.waitFor(() => expect(output(frames)).toContain("hello from tui"), {
         timeout: 5000,
@@ -2013,14 +2015,14 @@ describe("TUI", () => {
 
       await new Promise((resolve) => setTimeout(resolve, 0))
       stdin.write("hello")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› hello"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> hello"))
       stdin.write("\r")
       await vi.waitFor(() => expect(output(frames)).toContain("Echo: hello"), {
         timeout: 5000,
       })
 
       stdin.write("/model")
-      await vi.waitFor(() => expect(lastFrame()).toContain("› /model"))
+      await vi.waitFor(() => expect(lastFrame()).toContain("> /model"))
       stdin.write("\r")
       await vi.waitFor(
         () => expect(output(frames)).toContain("Usage: /model provider/model"),
@@ -2029,7 +2031,7 @@ describe("TUI", () => {
 
       stdin.write("/model echo/echo")
       await vi.waitFor(() =>
-        expect(lastFrame()).toContain("› /model echo/echo"),
+        expect(lastFrame()).toContain("> /model echo/echo"),
       )
       stdin.write("\r")
       await vi.waitFor(
@@ -2099,7 +2101,7 @@ describe("TUI", () => {
       for (let index = 0; index < 5; index++) {
         await new Promise((resolve) => setTimeout(resolve, 0))
         stdin.write("/help")
-        await vi.waitFor(() => expect(lastFrame()).toContain("› /help"))
+        await vi.waitFor(() => expect(lastFrame()).toContain("> /help"))
         stdin.write("\r")
         await vi.waitFor(() => {
           const count = output(frames).match(/show commands/g)?.length ?? 0
@@ -2110,7 +2112,7 @@ describe("TUI", () => {
       const frame = lastFrame() ?? ""
       expect(frame).toContain("Type a message…")
       expect(output(frames)).not.toContain("/help/help")
-      expect(output(frames)).not.toContain("› /help/help")
+      expect(output(frames)).not.toContain("> /help/help")
     } finally {
       unmount()
       await new Promise<void>((resolve) => server.close(() => resolve()))

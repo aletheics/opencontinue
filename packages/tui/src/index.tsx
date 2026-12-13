@@ -1222,7 +1222,7 @@ export function App({ options }: { options: TuiOptions }) {
                   [
                     `Current model: ${model}`,
                     ...result.models.map((name) =>
-                      name === model ? `› ${name}` : `  ${name}`,
+                      name === model ? `${glyphs.pointer} ${name}` : `  ${name}`,
                     ),
                     "Usage: /model provider/model",
                   ].join("\n"),
@@ -1336,7 +1336,7 @@ export function App({ options }: { options: TuiOptions }) {
               result.agents
                 .map(
                   (agent) =>
-                    `${agent.id === agentName ? "›" : " "} ${agent.id} — ${agent.description ?? agent.name}`,
+                    `${agent.id === agentName ? glyphs.pointer : " "} ${agent.id} — ${agent.description ?? agent.name}`,
                 )
                 .join("\n"),
             ),
@@ -1365,7 +1365,7 @@ export function App({ options }: { options: TuiOptions }) {
                   `Current agent: ${agentName}`,
                   ...result.agents.map(
                     (agent) =>
-                      `${agent.id === agentName ? "›" : " "} ${agent.id} — ${agent.description ?? agent.name}`,
+                      `${agent.id === agentName ? glyphs.pointer : " "} ${agent.id} — ${agent.description ?? agent.name}`,
                   ),
                   "Usage: /agent <id>",
                 ].join("\n"),
@@ -1993,11 +1993,11 @@ export function App({ options }: { options: TuiOptions }) {
 
     if (permission) {
       const answer = character.toLowerCase()
-      if (answer === "y") {
+      if (answer === "1" || answer === "y") {
         answerPermission(true)
-      } else if (answer === "a") {
+      } else if (answer === "2" || answer === "a") {
         answerPermission(true, true)
-      } else if (answer === "n" || key.escape) {
+      } else if (answer === "3" || answer === "n" || key.escape) {
         answerPermission(false)
       }
       return
@@ -2213,6 +2213,8 @@ export function App({ options }: { options: TuiOptions }) {
     mode: permissionMode,
     branch: workspaceStatus.branch ?? undefined,
     columns: Math.max(1, columns - 4),
+    agent: agentName,
+    busy,
   })
 
   const footerTint =
@@ -2224,7 +2226,7 @@ export function App({ options }: { options: TuiOptions }) {
     : screen === "chat"
       ? (menuHint ??
         (permission
-          ? "y allow once · a always allow this tool · n deny"
+          ? "1 yes · 2 always allow · 3 no · esc"
           : normalFooter.left))
       : screen === "checkpoints"
         ? "↑/↓ select · Enter fork · Esc back"
@@ -2374,7 +2376,7 @@ export function App({ options }: { options: TuiOptions }) {
             {preset?.label} API key
           </Text>
           <Box marginTop={1} width={Math.max(10, columns - 4)}>
-            <Text color={theme.assistant}>› </Text>
+            <Text color={theme.assistant}>&gt; </Text>
             <TextInput value={keyInput} onChange={setKeyInput} mask="*" onSubmit={submitKey} />
           </Box>
           <Text dimColor wrap="truncate">
@@ -2391,7 +2393,7 @@ export function App({ options }: { options: TuiOptions }) {
             {preset?.label} base URL
           </Text>
           <Box marginTop={1} width={Math.max(10, columns - 4)}>
-            <Text color={theme.assistant}>› </Text>
+            <Text color={theme.assistant}>&gt; </Text>
             <TextInput
               value={baseInput}
               onChange={setBaseInput}
@@ -2629,7 +2631,6 @@ export function App({ options }: { options: TuiOptions }) {
                     paddingX={2}
                     borderStyle="round"
                     borderColor={theme.textMuted}
-                    borderTop={false}
                     borderLeft={false}
                     borderRight={false}
                   >

@@ -649,9 +649,24 @@ function sessionCommandOptions(options: { url?: string; token?: string }) {
   }
 }
 
-program
+/** One command group; the provider `import` stays a top-level command. */
+const session = program
+  .command("session")
+  .description("List, export, import, and manage sessions on a running server")
+
+session
+  .command("list")
+  .description("List sessions")
+  .option("--all", "Include archived sessions")
+  .option("--url <url>", "Server URL", "http://127.0.0.1:8787")
+  .option("--token <token>", "Bearer token for the server")
+  .action((options: { url?: string; token?: string; all?: boolean }) =>
+    sessionsCommand({ ...sessionCommandOptions(options), all: options.all }),
+  )
+
+session
   .command("export <id>")
-  .description("Export a session as JSON from a running server")
+  .description("Export a session as JSON")
   .option("--output <file>", "Write to a file instead of stdout")
   .option("--url <url>", "Server URL", "http://127.0.0.1:8787")
   .option("--token <token>", "Bearer token for the server")
@@ -666,7 +681,7 @@ program
       }),
   )
 
-program
+session
   .command("import <file>")
   .description('Import a session JSON file, or "-" for stdin')
   .option("--url <url>", "Server URL", "http://127.0.0.1:8787")
@@ -675,20 +690,20 @@ program
     importSessionCommand(file, sessionCommandOptions(options)),
   )
 
-program
+session
   .command("rename <id> <title>")
-  .description("Rename a session on a running server")
+  .description("Rename a session")
   .option("--url <url>", "Server URL", "http://127.0.0.1:8787")
   .option("--token <token>", "Bearer token for the server")
   .action(
-    (
-      id: string,
-      title: string,
-      options: { url?: string; token?: string },
-    ) => sessionActionCommand("rename", id, { ...sessionCommandOptions(options), title }),
+    (id: string, title: string, options: { url?: string; token?: string }) =>
+      sessionActionCommand("rename", id, {
+        ...sessionCommandOptions(options),
+        title,
+      }),
   )
 
-program
+session
   .command("compact <id>")
   .description("Summarize a session and compact later model context")
   .option("--url <url>", "Server URL", "http://127.0.0.1:8787")
@@ -697,7 +712,7 @@ program
     compactCommand(id, sessionCommandOptions(options)),
   )
 
-program
+session
   .command("archive <id>")
   .description("Archive a session")
   .option("--url <url>", "Server URL", "http://127.0.0.1:8787")
@@ -706,7 +721,7 @@ program
     sessionActionCommand("archive", id, sessionCommandOptions(options)),
   )
 
-program
+session
   .command("unarchive <id>")
   .description("Restore an archived session")
   .option("--url <url>", "Server URL", "http://127.0.0.1:8787")
@@ -715,7 +730,7 @@ program
     sessionActionCommand("unarchive", id, sessionCommandOptions(options)),
   )
 
-program
+session
   .command("delete <id>")
   .description("Delete a session and its events")
   .option("--url <url>", "Server URL", "http://127.0.0.1:8787")

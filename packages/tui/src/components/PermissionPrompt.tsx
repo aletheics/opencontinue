@@ -13,20 +13,21 @@ export type PermissionPromptProps = {
 }
 
 /**
- * Inline approval card. The runtime has already decided this operation needs
- * consent; show the exact operation, target, and working directory.
+ * Inline approval card in Claude Code's shape: the question, the exact tool
+ * call, then numbered replies. Keys 1/2/3 (and y/a/n) answer it.
  */
 export function PermissionPrompt({ columns, permission }: PermissionPromptProps) {
   const action = permission.tool === "bash" ? "execute" : "use"
 
   return (
     <Box marginTop={1} paddingX={2} flexDirection="column">
-      <Text color={theme.warning} wrap="truncate">
-        {glyphs.approval} Permission required
+      <Text bold wrap="truncate">
+        Do you want to proceed?
       </Text>
       <Text wrap="truncate">
-        OpenContinue wants to {action}{" "}
-        <Text bold>{toolDisplayName(permission.tool)}</Text>:
+        <Text color={theme.warning}>{glyphs.tool}</Text>{" "}
+        <Text bold>{toolDisplayName(permission.tool)}</Text>
+        <Text dimColor> ({action})</Text>
       </Text>
       <Text bold wrap="truncate">
         {"  "}
@@ -34,7 +35,7 @@ export function PermissionPrompt({ columns, permission }: PermissionPromptProps)
       </Text>
       {permission.cwd ? (
         <Text dimColor wrap="truncate">
-          Working directory: {permission.cwd}
+          {"  "}Working directory: {permission.cwd}
         </Text>
       ) : null}
       {permission.diff
@@ -52,9 +53,17 @@ export function PermissionPrompt({ columns, permission }: PermissionPromptProps)
               </Text>
             ))
         : null}
-      <Text dimColor wrap="truncate">
-        [y] Allow once · [a] Always allow this tool for this session · [n] Deny
-      </Text>
+      <Box marginTop={1} flexDirection="column">
+        <Text wrap="truncate">
+          <Text color={theme.success}>{glyphs.pointer} 1.</Text> Yes
+        </Text>
+        <Text dimColor wrap="truncate">
+          {"  "}2. Yes, and don't ask again for this tool in this session
+        </Text>
+        <Text dimColor wrap="truncate">
+          {"  "}3. No, and tell OpenContinue what to do differently (esc)
+        </Text>
+      </Box>
     </Box>
   )
 }

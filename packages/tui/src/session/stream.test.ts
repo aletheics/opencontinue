@@ -123,6 +123,6 @@ describe("stream layout stability", () => {
   it("never commits a trailing blank row", () => {
     const chunk = assistantBlock("one\n\ntwo\n\n", 40).map((line) => line.text)
 
-    expect(chunk).toEqual(["● one", "", "  two"])
+    expect(chunk).toEqual(["⏺ one", "", "  two"])
   })
 })

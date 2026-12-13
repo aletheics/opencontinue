@@ -22,25 +22,21 @@ export function usePermissionPrompt({
 }: PermissionControllerOptions) {
   const [permission, setPermission] = useState<PermissionPromptState | null>(null)
 
-  const resolve = (requestId: string, approved: boolean): void => {
+  const resolve = (
+    requestId: string,
+    reply: "once" | "always" | "reject",
+  ): void => {
     const client = getClient()
     const sessionId = getSessionId()
     if (client && sessionId) {
-      void client.resolvePermission(sessionId, requestId, approved).catch(() => {})
+      void client.resolvePermission(sessionId, requestId, reply).catch(() => {})
     }
   }
 
   const answer = (approved: boolean, remember = false): void => {
     const request = permission
     if (!request) return
-    if (approved && remember) {
-      const client = getClient()
-      const sessionId = getSessionId()
-      if (client && sessionId) {
-        void client.allowToolForSession?.(sessionId, request.tool)
-      }
-    }
-    resolve(request.requestId, approved)
+    resolve(request.requestId, approved ? (remember ? "always" : "once") : "reject")
     setPermission(null)
   }
 

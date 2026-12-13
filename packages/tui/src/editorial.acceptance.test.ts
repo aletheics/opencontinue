@@ -166,7 +166,7 @@ describe("editorial acceptance", () => {
         branch: "main",
         columns: columns - 4,
       })
-      expect(footer.left).toBe("⟳ Auto")
+      expect(footer.left).toBe("▸▸ auto mode on (shift+tab to cycle)")
       expect(footer.branch).toBe("main")
       expect(footer.right).toBe("? help")
     }

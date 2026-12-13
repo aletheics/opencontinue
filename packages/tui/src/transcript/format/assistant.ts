@@ -1,3 +1,4 @@
+import { glyphs } from "../../glyphs.js"
 import { theme } from "../../theme.js"
 import { codeLanguageLabel, highlightCodeLine, type HighlightState } from "./highlight.js"
 import type { Line, Span } from "./line.js"
@@ -371,7 +372,7 @@ export function assistantBlock(
     }
     if (first) {
       first = false
-      return lineFromSpans([baseSpan("● "), ...content])
+      return lineFromSpans([baseSpan(`${glyphs.assistant} `), ...content])
     }
     return lineFromSpans([baseSpan("  "), ...content])
   })

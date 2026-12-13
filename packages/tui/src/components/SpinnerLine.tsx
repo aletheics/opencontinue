@@ -59,7 +59,7 @@ export function SpinnerLine({
     <>
       <Box marginTop={1} paddingX={2} width={columns}>
         <Text color={color} wrap="truncate">
-          {glyphs.brand}{" "}
+          {glyphs.spinner}{" "}
         </Text>
         <Text color={color} wrap="truncate">
           {headline}

@@ -17,12 +17,12 @@ function tool(overrides: Partial<ToolTimelineItem> = {}): ToolTimelineItem {
 
 describe("tool formatting", () => {
   it("renders a tool header with args", () => {
-    expect(toolHeaderLines(tool(), 60)).toEqual(["↳ Read(src/app.ts)"])
+    expect(toolHeaderLines(tool(), 60)).toEqual(["● Read(src/app.ts)"])
     expect(toolHeaderLines(tool({ name: "bash", input: { command: "echo hi" } }), 60)).toEqual([
-      "↳ Bash(echo hi)",
+      "● Bash(echo hi)",
     ])
     expect(toolHeaderLines(tool({ name: "edit", input: { path: "src/app.ts" } }), 60)).toEqual([
-      "↳ Update(src/app.ts)",
+      "● Update(src/app.ts)",
     ])
   })
 

@@ -305,7 +305,7 @@ describe("assistant markdown", () => {
 
   it("places the body beside the dot and indents continuation lines", () => {
     const lines = assistantBlock("first\n\nsecond", 40)
-    expect(lines.map((line) => line.text)).toEqual(["● first", "", "  second"])
+    expect(lines.map((line) => line.text)).toEqual(["⏺ first", "", "  second"])
     for (const line of lines) expect(line.text.length).toBeLessThanOrEqual(40)
   })
 
@@ -338,7 +338,7 @@ describe("assistant markdown", () => {
     const lines = assistantBlock("run `typecheck` and **ship** it", 80)
     const spans = lines[0]?.spans ?? []
 
-    expect(lines[0]?.text).toBe("● run typecheck and ship it")
+    expect(lines[0]?.text).toBe("⏺ run typecheck and ship it")
     expect(spans.find((span) => span.text === "typecheck")?.color).toBe(theme.inlineCode)
     expect(spans.find((span) => span.text === "ship")?.bold).toBe(true)
   })

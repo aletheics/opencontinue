@@ -57,7 +57,7 @@ and app icons; do not try to recreate it with terminal glyphs.
   OpenContinue identity                                   `◈`              `O`
   Idle / ready                                            `·`              `.`
   Agent working                     Braille spinner, e.g. `⠋`              `*`
-  Tool activity / nested action                           `↳`              `>`
+  Tool activity / nested action                           `●`              `*`
   Completed                                               `✓`              `+`
   Approval required                                       `?`              `!`
   Warning                                                 `!`              `!`
@@ -130,9 +130,9 @@ deepseek-flash[1M] · High · DeepSeek
 D:\soft\vscodefiles\opencontinue
 
 ────────────────────────────────────────────────────────
-› Type a message…
+> Type a message…
 ────────────────────────────────────────────────────────
-⟳ Auto                                  main · ? help
+▸▸ auto mode on (shift+tab to cycle)                                  main · ? help
 ```
 
 Header rules:
@@ -156,7 +156,7 @@ Header rules:
 deepseek-flash[1M] · High · DeepSeek
 D:\soft\vscodefiles\opencontinue
 
-› Analyze the authentication module and fix the login bug.
+> Analyze the authentication module and fix the login bug.
 
 ⠋ Analyzing project                                      2/4
 
@@ -169,9 +169,9 @@ The login flow appears to have a token validation issue.
 I’m tracing the affected path before proposing a change.
 
 ────────────────────────────────────────────────────────────
-› Type a message...
+> Type a message...
 ────────────────────────────────────────────────────────────
-◈ Manual                                        main · ? help
+▸▸ manual mode (shift+tab to cycle)                                        main · ? help
 ```
 
 Activity rules:
@@ -300,7 +300,7 @@ subject to conflict checks.
 Always show the active mode explicitly:
 
 ``` text
-◈ Manual
+▸▸ manual mode (shift+tab to cycle)
 ```
 
 If a mode is unavailable in the current execution context, explain why
@@ -449,7 +449,7 @@ reported; test counts are never inferred from free text.
 Keep the prompt simple:
 
 ``` text
-› Type a message...
+> Type a message...
 ```
 
   Input   Purpose

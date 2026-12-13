@@ -3,9 +3,10 @@ import { modeName, type PermissionMode } from "../permissions/types.js"
 import { theme } from "../theme.js"
 import { textWidth, truncateToWidth } from "../transcript/format/wrap.js"
 
+/** Claude Code-style mode strip: `▸▸ auto mode on`. */
 export function modeLabel(mode: PermissionMode): string {
-  const glyph = mode === "auto" ? glyphs.auto : mode === "plan" ? glyphs.plan : glyphs.confirm
-  return `${glyph} ${modeName(mode)}`
+  const name = modeName(mode).toLowerCase()
+  return `${glyphs.mode} ${name} mode${mode === "auto" ? " on" : ""}`
 }
 
 /** Auto is warm gold, Plan is soft blue, Manual stays neutral. */
@@ -22,40 +23,58 @@ export type FooterLayout = {
 }
 
 /**
- * Status strip: branch and mode on the left, help on the right. The groups
- * are spread apart instead of chained into one dense string. Help drops
- * first, then branch, then the mode is clipped, so narrow terminals never
- * wrap or collide. Tokens stay on the activity line, matching the runtime
- * readout instead of competing for footer space.
+ * Status strip: branch and mode on the left, help on the right. The mode line
+ * follows Claude Code: `▸▸ auto mode on (shift+tab to cycle) · esc to
+ * interrupt · agent build`. Optional parts drop from the right as the terminal
+ * narrows; help drops first, then the branch, then the mode is clipped.
  */
 export function footerLayout(options: {
   mode: PermissionMode
   branch?: string
   columns: number
+  agent?: string
+  busy?: boolean
 }): FooterLayout {
-  const left = modeLabel(options.mode)
+  const mode = modeLabel(options.mode)
+  const cycle = "(shift+tab to cycle)"
+  const interrupt = options.busy ? "esc to interrupt" : undefined
+  const agent = options.agent ? `agent ${options.agent}` : undefined
+
+  const base = `${mode} ${cycle}`
+  const candidates: readonly string[] = [
+    [base, interrupt, agent]
+      .filter((part): part is string => Boolean(part))
+      .join(" · "),
+    [base, interrupt]
+      .filter((part): part is string => Boolean(part))
+      .join(" · "),
+    base,
+    mode,
+  ]
+
   let branch = options.branch ?? ""
   let showHelp = true
 
   const right = () => (showHelp ? `${glyphs.approval} help` : "")
-  const fits = () =>
+  const fits = (left: string) =>
     (branch ? textWidth(branch) + 2 : 0) +
       textWidth(left) +
       2 +
       textWidth(right()) <=
     options.columns
 
-  while (!fits()) {
+  while (true) {
+    for (const left of candidates) {
+      if (fits(left)) return { branch, left, right: right() }
+    }
     if (showHelp) showHelp = false
     else if (branch) branch = ""
     else break
   }
 
-  if (fits()) return { branch, left, right: right() }
-
   return {
     branch: "",
-    left: truncateToWidth(left, Math.max(1, options.columns)),
+    left: truncateToWidth(candidates[0]!, Math.max(1, options.columns)),
     right: "",
   }
 }

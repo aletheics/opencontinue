@@ -8,6 +8,10 @@ const DEFAULT_BASH_TIMEOUT_MS = 120_000
 
 const DISPLAY_NAMES: Record<string, string> = {
   edit: "Update",
+  webfetch: "WebFetch",
+  subagent: "Task",
+  skill: "Skill",
+  patch: "Patch",
 }
 
 export function toolDisplayName(name: string): string {

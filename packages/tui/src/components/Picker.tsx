@@ -1,5 +1,6 @@
 import { Text } from "ink"
 
+import { glyphs } from "../glyphs.js"
 import { theme } from "../theme.js"
 
 export type PickerItem = {
@@ -63,7 +64,7 @@ export function Picker({
             dimColor={!active}
             wrap="truncate"
           >
-            {marker ? `${marker} ` : active ? "› " : "  "}
+            {marker ? `${marker} ` : active ? `${glyphs.pointer} ` : "  "}
             {item.label}
             {item.note ? ` — ${item.note}` : ""}
           </Text>

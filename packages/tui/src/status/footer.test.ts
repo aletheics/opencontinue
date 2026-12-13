@@ -18,16 +18,29 @@ describe("footer layout", () => {
     for (const columns of [80, 100, 120]) {
       const footer = footerLayout({ mode: "auto", branch: "main", columns })
       expect(footer.branch).toBe("main")
-      expect(footer.left).toBe("⟳ Auto")
+      expect(footer.left).toBe("▸▸ auto mode on (shift+tab to cycle)")
       expect(footer.right).toBe("? help")
       expect(width(footer)).toBeLessThanOrEqual(columns)
     }
   })
 
-  it("labels Manual and Plan without Claude-style uppercase modes", () => {
-    expect(modeLabel("confirm")).toBe("◈ Manual")
-    expect(modeLabel("plan")).toBe("◎ Plan")
-    expect(modeLabel("auto")).toBe("⟳ Auto")
+  it("uses Claude Code-style mode labels", () => {
+    expect(modeLabel("confirm")).toBe("▸▸ manual mode")
+    expect(modeLabel("plan")).toBe("▸▸ plan mode")
+    expect(modeLabel("auto")).toBe("▸▸ auto mode on")
+  })
+
+  it("adds interrupt and agent details while busy", () => {
+    const footer = footerLayout({
+      mode: "auto",
+      branch: "main",
+      columns: 160,
+      busy: true,
+      agent: "build",
+    })
+    expect(footer.left).toBe(
+      "▸▸ auto mode on (shift+tab to cycle) · esc to interrupt · agent build",
+    )
   })
 
   it("tints auto gold, plan blue, and manual neutral", () => {
@@ -36,15 +49,21 @@ describe("footer layout", () => {
     expect(modeTint("confirm")).toBe(theme.textSecondary)
   })
 
-  it("drops help, then branch, before clipping the mode", () => {
-    const compact = footerLayout({ mode: "auto", branch: "main", columns: 18 })
+  it("drops help, then branch, then optional parts as space shrinks", () => {
+    const compact = footerLayout({
+      mode: "auto",
+      branch: "main",
+      columns: 28,
+      busy: true,
+      agent: "build",
+    })
     expect(compact.branch).toBe("main")
-    expect(compact.left).toBe("⟳ Auto")
     expect(compact.right).toBe("")
+    expect(compact.left).toBe("▸▸ auto mode on")
 
-    const narrow = footerLayout({ mode: "auto", branch: "main", columns: 10 })
+    const narrow = footerLayout({ mode: "auto", branch: "main", columns: 18 })
     expect(narrow.branch).toBe("")
-    expect(narrow.left).toBe("⟳ Auto")
+    expect(narrow.left).toBe("▸▸ auto mode on")
     expect(narrow.right).toBe("")
 
     const tiny = footerLayout({ mode: "auto", branch: "main", columns: 4 })
@@ -55,7 +74,7 @@ describe("footer layout", () => {
   it("omits the branch separator when there is no branch", () => {
     expect(footerLayout({ mode: "plan", columns: 80 })).toEqual({
       branch: "",
-      left: "◎ Plan",
+      left: "▸▸ plan mode (shift+tab to cycle)",
       right: "? help",
     })
   })

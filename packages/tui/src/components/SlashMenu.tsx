@@ -1,5 +1,6 @@
 import { Box, Text } from "ink"
 
+import { glyphs } from "../glyphs.js"
 import { theme } from "../theme.js"
 
 export type SlashCommandItem = {
@@ -31,7 +32,7 @@ export function SlashMenu({ commands, selectedIndex, columns }: SlashMenuProps) 
                 dimColor={!active}
                 wrap="truncate"
               >
-                {active ? "› " : "  "}
+                {active ? `${glyphs.pointer} ` : "  "}
                 {command.name}
               </Text>
             </Box>

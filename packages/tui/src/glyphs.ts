@@ -2,6 +2,10 @@ export type Glyphs = {
   brand: string
   ready: string
   tool: string
+  assistant: string
+  spinner: string
+  pointer: string
+  mode: string
   done: string
   failed: string
   interrupted: string
@@ -17,7 +21,13 @@ export type Glyphs = {
 const UNICODE: Glyphs = {
   brand: "◈",
   ready: "·",
-  tool: "↳",
+  // Claude Code's filled bullet marks a tool call; the record mark opens an
+  // assistant message, so prose and actions never look the same.
+  tool: "●",
+  assistant: "⏺",
+  spinner: "✻",
+  pointer: "❯",
+  mode: "▸▸",
   done: "✓",
   failed: "×",
   interrupted: "■",
@@ -33,7 +43,11 @@ const UNICODE: Glyphs = {
 const ASCII: Glyphs = {
   brand: "O",
   ready: ".",
-  tool: ">",
+  tool: "*",
+  assistant: "o",
+  spinner: "*",
+  pointer: ">",
+  mode: ">>",
   done: "+",
   failed: "x",
   interrupted: "=",

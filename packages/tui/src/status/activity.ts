@@ -60,9 +60,16 @@ export function toolActivityLabel(
       return "Searching files"
     case "write":
     case "edit":
+    case "patch":
       return "Editing"
     case "bash":
       return "Running command"
+    case "webfetch":
+      return "Fetching page"
+    case "subagent":
+      return "Running subagent"
+    case "skill":
+      return "Loading skill"
     case "todo":
       return "Updating tasks"
     default:
