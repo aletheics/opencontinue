@@ -33,6 +33,14 @@ export {
   maybeTitleFromPrompt,
 } from "./title.js"
 export {
+  aggregateStats,
+  formatStats,
+  type AggregateOptions,
+  type SessionStats,
+  type StatsBucket,
+  type ToolStats,
+} from "./stats.js"
+export {
   createMcpManager,
   McpClient,
   McpManager,

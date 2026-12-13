@@ -24,6 +24,7 @@ import {
   listModels,
   PROVIDER_PRESETS,
 } from "@opencontinue/providers"
+import { aggregateStats, formatStats } from "@opencontinue/runtime"
 import { closeServer, startServer } from "@opencontinue/server"
 
 import {
@@ -652,6 +653,39 @@ async function compactCommand(
   }
 }
 
+async function statsCommand(options: {
+  days?: string
+  json?: boolean
+  models?: boolean
+  tools?: boolean
+}): Promise<void> {
+  const workspace =
+    process.env.OPENCONTINUE_WORKSPACE ?? process.env.INIT_CWD ?? process.cwd()
+  const days = Number(options.days)
+  const since =
+    Number.isFinite(days) && days > 0
+      ? Date.now() - days * 86_400_000
+      : undefined
+
+  const store = createSessionStore({ workspace })
+  try {
+    const sessions = store
+      .list({ includeArchived: true })
+      .map((session) => store.events(session.id))
+    const stats = aggregateStats(sessions, { since })
+    console.log(
+      options.json
+        ? JSON.stringify(stats, null, 2)
+        : formatStats(stats, {
+            models: options.models,
+            tools: options.tools,
+          }),
+    )
+  } finally {
+    store.close()
+  }
+}
+
 async function sessionsCommand(options: {
   url?: string
   token?: string
@@ -854,6 +888,22 @@ program
       )
       process.exitCode = doctorExitCode(checks)
     },
+  )
+
+program
+  .command("stats")
+  .description("Show local session, token, and tool statistics")
+  .option("--days <n>", "Only count events from the last N days")
+  .option("--json", "Print machine-readable output")
+  .option("--models", "Break down by model and agent")
+  .option("--tools", "Break down by tool")
+  .action(
+    (options: {
+      days?: string
+      json?: boolean
+      models?: boolean
+      tools?: boolean
+    }) => statsCommand(options),
   )
 
 program

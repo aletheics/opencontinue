@@ -73,8 +73,21 @@ opencontinue auth login deepseek --key <key>  # store and verify a key
 opencontinue auth list
 opencontinue auth logout deepseek
 opencontinue models [provider]                # list provider models
+opencontinue stats [--days 7] [--models] [--tools] [--json]
 opencontinue check --base main
 opencontinue serve --port 8787
+```
+
+`stats` reads the local session database without a server:
+
+```
+Sessions  12
+Prompts   34
+Runs      40
+Tools     120 calls · 96% success · 4 failed
+Tokens    1.2m total · in 900.0k · out 300.0k
+Avg run   18.4s
+Range     2026-11-01 → 2026-12-13
 ```
 
 If the saved key is rejected (401), the TUI no longer dead-ends on the model list: a saved provider/model starts chat directly, and an explicit provider selection opens the key screen with the error so you can enter a new key (Esc returns to the provider list). `opencontinue auth login <provider>` verifies the key before saving; add `--force` to save without a network check.

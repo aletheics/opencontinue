@@ -107,7 +107,8 @@ Legend: **done**, **partial**, **planned**, **out**.
   Inline terminal scrollback already printed cannot be retracted.
 - **done** a generic session is titled from its first prompt (no extra model
   call; `OPENCONTINUE_AUTO_TITLE=0` disables). Model-authored titles are later.
-- **planned** stats (sessions, tokens, cost, tool success).
+- **done** `stats`: sessions, prompts, runs, token totals, tool success,
+  average run duration, per-model/agent/tool breakdown (`--days`, `--json`).
 - **out** sharing service, pairing, remote machines.
 
 ### 3.5 Config and project context
@@ -149,7 +150,8 @@ Legend: **done**, **partial**, **planned**, **out**.
   `--format json`.
 - **done** `session <list|export|import|rename|undo|compact|archive|unarchive|delete>`,
   `auth <list|login|logout>`, and `models [provider]`.
-- **planned** `agent list`, `stats`, `mcp`.
+- **done** `stats [--days] [--models] [--tools] [--json]`.
+- **planned** `agent list`, `mcp` CLI management.
 - **out** `upgrade`, `service`, `machine`, `pair`, `acp`.
 
 ### 3.9 Server API
@@ -163,7 +165,7 @@ Legend: **done**, **partial**, **planned**, **out**.
 - **done** `POST /v1/sessions/:id/compact`,
   `POST /v1/sessions/:id/revert`, `POST /v1/sessions/:id/questions/:requestId`,
   `GET /v1/sessions/:id/export`, `POST /v1/sessions/import`, `GET /v1/models`.
-- **planned** stats, config reload.
+- **planned** config reload and a stats endpoint.
 
 ## 4. Delivery order
 

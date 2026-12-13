@@ -49,6 +49,23 @@ describe("CLI command registration", () => {
     }
   })
 
+  it("reports local stats as JSON", async () => {
+    const home = await mkdtemp(path.join(os.tmpdir(), "opencontinue-cli-stats-"))
+    try {
+      const output = runCli(["stats", "--json"], {
+        ...process.env,
+        OPENCONTINUE_DB: path.join(home, "sessions.db"),
+        INIT_CWD: home,
+      })
+      expect(JSON.parse(output)).toMatchObject({
+        sessions: 0,
+        totalTokens: 0,
+      })
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
   it("stores, lists, and removes provider credentials", async () => {
     const home = await mkdtemp(path.join(os.tmpdir(), "opencontinue-cli-auth-"))
     const env = { ...process.env, OPENCONTINUE_HOME: home }
