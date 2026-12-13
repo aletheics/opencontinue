@@ -20,6 +20,23 @@ export type McpToolInfo = {
   inputSchema?: unknown
 }
 
+export type McpResourceInfo = {
+  uri: string
+  name?: string
+  description?: string
+  mimeType?: string
+}
+
+export type McpPromptInfo = {
+  name: string
+  description?: string
+  arguments?: Array<{
+    name: string
+    description?: string
+    required?: boolean
+  }>
+}
+
 export type McpClientOptions = {
   timeoutMs?: number
 }
@@ -31,6 +48,16 @@ export interface McpConnection {
   callTool(
     name: string,
     args: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<string>
+  hasResources(): boolean
+  listResources(signal?: AbortSignal): Promise<McpResourceInfo[]>
+  readResource(uri: string, signal?: AbortSignal): Promise<string>
+  hasPrompts(): boolean
+  listPrompts(signal?: AbortSignal): Promise<McpPromptInfo[]>
+  getPrompt(
+    name: string,
+    args: Record<string, string>,
     signal?: AbortSignal,
   ): Promise<string>
   close(): void
@@ -67,6 +94,79 @@ function formatToolResult(result: ToolResult): string {
   return output
 }
 
+function formatResources(resources: McpResourceInfo[]): string {
+  if (resources.length === 0) return "No resources."
+  return resources
+    .map(
+      (resource) =>
+        `${resource.uri} — ${resource.name ?? resource.uri}${
+          resource.mimeType ? ` (${resource.mimeType})` : ""
+        }${resource.description ? `\n  ${resource.description}` : ""}`,
+    )
+    .join("\n")
+}
+
+function formatResourceContents(result: {
+  contents?: Array<Record<string, unknown>>
+}): string {
+  const parts: string[] = []
+  for (const item of Array.isArray(result.contents) ? result.contents : []) {
+    if (typeof item.text === "string") {
+      parts.push(item.text)
+    } else if (typeof item.blob === "string") {
+      parts.push(
+        `[binary ${typeof item.mimeType === "string" ? item.mimeType : "data"}, ${item.blob.length} base64 bytes]`,
+      )
+    } else {
+      parts.push(JSON.stringify(item))
+    }
+  }
+  return parts.join("\n\n") || "(empty resource)"
+}
+
+function formatPrompts(prompts: McpPromptInfo[]): string {
+  if (prompts.length === 0) return "No prompts."
+  return prompts
+    .map((prompt) => {
+      const args = (prompt.arguments ?? [])
+        .map((arg) => `${arg.name}${arg.required ? " (required)" : ""}`)
+        .join(", ")
+      return `${prompt.name} — ${prompt.description ?? "prompt"}${
+        args ? `\n  args: ${args}` : ""
+      }`
+    })
+    .join("\n")
+}
+
+function formatPrompt(result: {
+  description?: string
+  messages?: Array<Record<string, unknown>>
+}): string {
+  const messages = Array.isArray(result.messages) ? result.messages : []
+  const body = messages
+    .map((message) => {
+      const content = (message.content ?? {}) as Record<string, unknown>
+      const role = typeof message.role === "string" ? message.role : "user"
+      if (content.type === "text" && typeof content.text === "string") {
+        return `${role}: ${content.text}`
+      }
+      if (content.type === "image" && typeof content.mimeType === "string") {
+        return `${role}: [image ${content.mimeType}]`
+      }
+      if (content.type === "resource" && typeof content.uri === "string") {
+        return `${role}: [resource ${content.uri}]`
+      }
+      return `${role}: ${JSON.stringify(content)}`
+    })
+    .join("\n\n")
+  return [
+    result.description ? `Prompt: ${result.description}` : undefined,
+    body,
+  ]
+    .filter(Boolean)
+    .join("\n\n") || "(empty prompt)"
+}
+
 /** Minimal MCP stdio client: newline-delimited JSON-RPC 2.0. */
 export class McpClient implements McpConnection {
   private child: ChildProcessWithoutNullStreams | undefined
@@ -83,6 +183,8 @@ export class McpClient implements McpConnection {
   private nextId = 1
   private stderr = ""
   private tools: McpToolInfo[] = []
+  private resourcesFlag = false
+  private promptsFlag = false
   private started: Promise<void> | undefined
   private closed = false
   private readonly timeoutMs: number
@@ -128,11 +230,15 @@ export class McpClient implements McpConnection {
       }
     })
 
-    await this.request("initialize", {
+    const initialized = (await this.request("initialize", {
       protocolVersion: PROTOCOL_VERSION,
       capabilities: {},
       clientInfo: { name: "opencontinue", version: "0.0.1" },
-    })
+    })) as {
+      capabilities?: { resources?: unknown; prompts?: unknown }
+    }
+    this.resourcesFlag = Boolean(initialized?.capabilities?.resources)
+    this.promptsFlag = Boolean(initialized?.capabilities?.prompts)
     this.notify("notifications/initialized", {})
     const listed = (await this.request("tools/list", {})) as {
       tools?: McpToolInfo[]
@@ -142,6 +248,54 @@ export class McpClient implements McpConnection {
 
   listTools(): McpToolInfo[] {
     return this.tools
+  }
+
+  hasResources(): boolean {
+    return this.resourcesFlag
+  }
+
+  hasPrompts(): boolean {
+    return this.promptsFlag
+  }
+
+  async listResources(signal?: AbortSignal): Promise<McpResourceInfo[]> {
+    await this.start()
+    const result = (await this.request("resources/list", {}, signal)) as {
+      resources?: McpResourceInfo[]
+    }
+    return Array.isArray(result.resources) ? result.resources : []
+  }
+
+  async readResource(uri: string, signal?: AbortSignal): Promise<string> {
+    await this.start()
+    const result = (await this.request(
+      "resources/read",
+      { uri },
+      signal,
+    )) as { contents?: Array<Record<string, unknown>> }
+    return formatResourceContents(result)
+  }
+
+  async listPrompts(signal?: AbortSignal): Promise<McpPromptInfo[]> {
+    await this.start()
+    const result = (await this.request("prompts/list", {}, signal)) as {
+      prompts?: McpPromptInfo[]
+    }
+    return Array.isArray(result.prompts) ? result.prompts : []
+  }
+
+  async getPrompt(
+    name: string,
+    args: Record<string, string>,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    await this.start()
+    const result = (await this.request(
+      "prompts/get",
+      { name, arguments: args },
+      signal,
+    )) as { description?: string; messages?: Array<Record<string, unknown>> }
+    return formatPrompt(result)
   }
 
   async callTool(
@@ -276,6 +430,8 @@ export class HttpMcpClient implements McpConnection {
   private sessionId: string | undefined
   private protocolVersion: string | undefined
   private tools: McpToolInfo[] = []
+  private resourcesFlag = false
+  private promptsFlag = false
   private nextId = 1
   private started: Promise<void> | undefined
   private readonly timeoutMs: number
@@ -298,11 +454,15 @@ export class HttpMcpClient implements McpConnection {
     if (!this.url) {
       throw new Error(`MCP server ${this.config.name} has no URL`)
     }
-    await this.request("initialize", {
+    const initialized = (await this.request("initialize", {
       protocolVersion: PROTOCOL_VERSION,
       capabilities: {},
       clientInfo: { name: "opencontinue", version: "0.0.1" },
-    })
+    })) as {
+      capabilities?: { resources?: unknown; prompts?: unknown }
+    }
+    this.resourcesFlag = Boolean(initialized?.capabilities?.resources)
+    this.promptsFlag = Boolean(initialized?.capabilities?.prompts)
     this.notify("notifications/initialized", {})
     const listed = (await this.request("tools/list", {})) as {
       tools?: McpToolInfo[]
@@ -312,6 +472,54 @@ export class HttpMcpClient implements McpConnection {
 
   listTools(): McpToolInfo[] {
     return this.tools
+  }
+
+  hasResources(): boolean {
+    return this.resourcesFlag
+  }
+
+  hasPrompts(): boolean {
+    return this.promptsFlag
+  }
+
+  async listResources(signal?: AbortSignal): Promise<McpResourceInfo[]> {
+    await this.start()
+    const result = (await this.request("resources/list", {}, signal)) as {
+      resources?: McpResourceInfo[]
+    }
+    return Array.isArray(result.resources) ? result.resources : []
+  }
+
+  async readResource(uri: string, signal?: AbortSignal): Promise<string> {
+    await this.start()
+    const result = (await this.request(
+      "resources/read",
+      { uri },
+      signal,
+    )) as { contents?: Array<Record<string, unknown>> }
+    return formatResourceContents(result)
+  }
+
+  async listPrompts(signal?: AbortSignal): Promise<McpPromptInfo[]> {
+    await this.start()
+    const result = (await this.request("prompts/list", {}, signal)) as {
+      prompts?: McpPromptInfo[]
+    }
+    return Array.isArray(result.prompts) ? result.prompts : []
+  }
+
+  async getPrompt(
+    name: string,
+    args: Record<string, string>,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    await this.start()
+    const result = (await this.request(
+      "prompts/get",
+      { name, arguments: args },
+      signal,
+    )) as { description?: string; messages?: Array<Record<string, unknown>> }
+    return formatPrompt(result)
   }
 
   async callTool(
@@ -505,6 +713,87 @@ function mcpTool(
   }
 }
 
+/** Resource and prompt tools for a server that advertises the capabilities. */
+function capabilityTools(server: string, client: McpConnection): Tool[] {
+  const prefix = `mcp__${sanitize(server)}__`
+  const tools: Tool[] = []
+
+  if (client.hasResources()) {
+    tools.push({
+      name: `${prefix}list_resources`,
+      description: `[MCP ${server}] List available resources (files, documents, records).`,
+      capability: "execute",
+      input: z.object({}),
+      parameters: { type: "object", properties: {} },
+      async execute(_raw, context) {
+        return formatResources(await client.listResources(context.signal))
+      },
+    })
+    tools.push({
+      name: `${prefix}read_resource`,
+      description: `[MCP ${server}] Read a resource by URI from list_resources.`,
+      capability: "execute",
+      input: z.object({
+        uri: z.string().min(1).describe("Resource URI"),
+      }),
+      parameters: {
+        type: "object",
+        properties: { uri: { type: "string" } },
+        required: ["uri"],
+      },
+      async execute(raw, context) {
+        const { uri } = raw as { uri: string }
+        return client.readResource(uri, context.signal)
+      },
+    })
+  }
+
+  if (client.hasPrompts()) {
+    tools.push({
+      name: `${prefix}list_prompts`,
+      description: `[MCP ${server}] List reusable prompt templates and their arguments.`,
+      capability: "execute",
+      input: z.object({}),
+      parameters: { type: "object", properties: {} },
+      async execute(_raw, context) {
+        return formatPrompts(await client.listPrompts(context.signal))
+      },
+    })
+    tools.push({
+      name: `${prefix}get_prompt`,
+      description: `[MCP ${server}] Render a prompt template from list_prompts with arguments.`,
+      capability: "execute",
+      input: z.object({
+        name: z.string().min(1).describe("Prompt name"),
+        arguments: z
+          .record(z.string())
+          .optional()
+          .describe("Argument values keyed by name"),
+      }),
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          arguments: {
+            type: "object",
+            additionalProperties: { type: "string" },
+          },
+        },
+        required: ["name"],
+      },
+      async execute(raw, context) {
+        const { name, arguments: args } = raw as {
+          name: string
+          arguments?: Record<string, string>
+        }
+        return client.getPrompt(name, args ?? {}, context.signal)
+      },
+    })
+  }
+
+  return tools
+}
+
 /**
  * Owns the MCP servers. `start` connects in parallel and never rejects;
  * failures are reported through `errors` so one bad server cannot block chat.
@@ -548,8 +837,13 @@ export class McpManager {
           server: result.config.name,
           client: result.client,
         })
-        for (const info of result.client.listTools()) {
-          const tool = mcpTool(result.config.name, result.client, info)
+        const candidates = [
+          ...result.client
+            .listTools()
+            .map((info) => mcpTool(result.config.name, result.client, info)),
+          ...capabilityTools(result.config.name, result.client),
+        ]
+        for (const tool of candidates) {
           let name = tool.name
           let suffix = 2
           while (used.has(name)) name = `${tool.name}_${suffix++}`

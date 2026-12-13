@@ -32,7 +32,7 @@ function handle(message) {
       id: message.id,
       result: {
         protocolVersion: "2024-11-05",
-        capabilities: { tools: {} },
+        capabilities: { tools: {}, resources: {}, prompts: {} },
         serverInfo: { name: "fixture", version: "1.0.0" },
       },
     })
@@ -52,6 +52,74 @@ function handle(message) {
               type: "object",
               properties: { text: { type: "string" } },
               required: ["text"],
+            },
+          },
+        ],
+      },
+    })
+    return
+  }
+  if (message.method === "resources/list") {
+    send({
+      jsonrpc: "2.0",
+      id: message.id,
+      result: {
+        resources: [
+          {
+            uri: "file://readme",
+            name: "README",
+            description: "Fixture readme",
+            mimeType: "text/plain",
+          },
+        ],
+      },
+    })
+    return
+  }
+  if (message.method === "resources/read") {
+    send({
+      jsonrpc: "2.0",
+      id: message.id,
+      result: {
+        contents: [
+          {
+            uri: message.params?.uri ?? "file://readme",
+            mimeType: "text/plain",
+            text: "hello resource",
+          },
+        ],
+      },
+    })
+    return
+  }
+  if (message.method === "prompts/list") {
+    send({
+      jsonrpc: "2.0",
+      id: message.id,
+      result: {
+        prompts: [
+          {
+            name: "summarize",
+            description: "Summarize a topic",
+            arguments: [{ name: "topic", required: true }],
+          },
+        ],
+      },
+    })
+    return
+  }
+  if (message.method === "prompts/get") {
+    send({
+      jsonrpc: "2.0",
+      id: message.id,
+      result: {
+        description: "Summarize a topic",
+        messages: [
+          {
+            role: "user",
+            content: {
+              type: "text",
+              text: `Summarize ${message.params?.arguments?.topic ?? ""}`,
             },
           },
         ],

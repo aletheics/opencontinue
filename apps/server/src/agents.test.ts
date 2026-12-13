@@ -362,7 +362,13 @@ describe("agent API", () => {
       })
       expect(await response.json()).toMatchObject({
         mcp: {
-          tools: ["mcp__fixture__echo"],
+          tools: [
+            "mcp__fixture__echo",
+            "mcp__fixture__list_resources",
+            "mcp__fixture__read_resource",
+            "mcp__fixture__list_prompts",
+            "mcp__fixture__get_prompt",
+          ],
           errors: [],
         },
       })

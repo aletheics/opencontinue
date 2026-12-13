@@ -120,17 +120,41 @@ describe("MCP", () => {
     await mcp.start()
 
     const tools = mcp.list()
-    expect(tools.map((tool) => tool.name)).toEqual(["mcp__fixture__echo"])
+    expect(tools.map((tool) => tool.name)).toEqual([
+      "mcp__fixture__echo",
+      "mcp__fixture__list_resources",
+      "mcp__fixture__read_resource",
+      "mcp__fixture__list_prompts",
+      "mcp__fixture__get_prompt",
+    ])
     expect(tools[0]).toMatchObject({
       description: expect.stringContaining("Echo text back"),
       parameters: expect.objectContaining({ type: "object" }),
     })
 
-    const output = await tools[0]!.execute(
-      { text: "hello" },
-      { workspace: process.cwd(), sessionId: "test" },
+    const context = { workspace: process.cwd(), sessionId: "test" }
+    expect(await tools[0]!.execute({ text: "hello" }, context)).toBe(
+      "echo: hello",
     )
-    expect(output).toBe("echo: hello")
+
+    const byName = new Map(tools.map((tool) => [tool.name, tool]))
+    expect(
+      await byName.get("mcp__fixture__list_resources")!.execute({}, context),
+    ).toContain("file://readme")
+    expect(
+      await byName
+        .get("mcp__fixture__read_resource")!
+        .execute({ uri: "file://readme" }, context),
+    ).toBe("hello resource")
+    expect(
+      await byName.get("mcp__fixture__list_prompts")!.execute({}, context),
+    ).toContain("summarize")
+    expect(
+      await byName.get("mcp__fixture__get_prompt")!.execute(
+        { name: "summarize", arguments: { topic: "tests" } },
+        context,
+      ),
+    ).toContain("user: Summarize tests")
   })
 
   it("connects to a streamable HTTP server and sends the session id", async () => {
