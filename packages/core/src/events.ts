@@ -39,6 +39,14 @@ export function buildEvent(
           ? {}
           : { tokensBefore: draft.tokensBefore }),
       }
+    case "revert.completed":
+      return {
+        ...base,
+        type: draft.type,
+        uptoSeq: draft.uptoSeq,
+        atSeq: draft.atSeq,
+        restored: draft.restored,
+      }
     case "run.failed":
       return {
         ...base,
@@ -176,6 +184,13 @@ export function draftOf(event: SessionEvent): EventDraft | null {
         ...(event.tokensBefore === undefined
           ? {}
           : { tokensBefore: event.tokensBefore }),
+      }
+    case "revert.completed":
+      return {
+        type: event.type,
+        uptoSeq: event.uptoSeq,
+        atSeq: event.atSeq,
+        restored: event.restored,
       }
     case "run.failed":
       return {

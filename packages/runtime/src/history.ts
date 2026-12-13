@@ -1,3 +1,4 @@
+import { visibleEvents } from "@opencontinue/core"
 import type { SessionEvent } from "@opencontinue/protocol"
 import type { ChatMessage, ToolCall } from "@opencontinue/providers"
 
@@ -21,7 +22,8 @@ export function latestCompaction(
  * to the next assistant message. A compaction replaces everything through
  * `uptoSeq` with its summary.
  */
-export function projectHistory(events: SessionEvent[]): ChatMessage[] {
+export function projectHistory(input: SessionEvent[]): ChatMessage[] {
+  const events = visibleEvents(input)
   const messages: ChatMessage[] = []
   const current = new Map<string, AssistantMessage>()
   const compaction = latestCompaction(events)

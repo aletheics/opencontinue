@@ -10,6 +10,7 @@ import {
   type SessionEvent,
   type SessionExport,
   type ModelsResponse,
+  type RevertSessionResponse,
   type SessionSnapshot,
   type SessionSummary,
   type SkillsResponse,
@@ -105,6 +106,11 @@ export interface OpenContinueClient {
   compactSession?(
     sessionId: string,
   ): Promise<{ summary: string; uptoSeq: number }>
+  /** Restore the latest user prompt and hide that turn from context. */
+  revertSession?(
+    sessionId: string,
+    atSeq?: number,
+  ): Promise<RevertSessionResponse>
   resolvePermission(
     sessionId: string,
     requestId: string,
@@ -432,6 +438,19 @@ export class HttpSessionClient implements OpenContinueClient {
     return this.request(
       `/v1/sessions/${encodeURIComponent(sessionId)}/compact`,
       { method: "POST", body: "{}" },
+    )
+  }
+
+  async revertSession(
+    sessionId: string,
+    atSeq?: number,
+  ): Promise<RevertSessionResponse> {
+    return this.request(
+      `/v1/sessions/${encodeURIComponent(sessionId)}/revert`,
+      {
+        method: "POST",
+        body: JSON.stringify(atSeq === undefined ? {} : { atSeq }),
+      },
     )
   }
 

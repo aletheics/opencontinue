@@ -1296,6 +1296,36 @@ export function App({ options }: { options: TuiOptions }) {
           )
         return true
       }
+      case "/undo": {
+        const client = clientRef.current
+        const sessionId = sessionRef.current
+        if (!client?.revertSession) {
+          appendSystem("Revert is not available in this transport.")
+          return true
+        }
+        if (!sessionId) {
+          appendSystem("Start a session before reverting.")
+          return true
+        }
+        if (busy) {
+          appendSystem("Wait for the current run to finish, then undo.")
+          return true
+        }
+        void client
+          .revertSession(sessionId)
+          .then((result) => {
+            setDraft(result.restored)
+            appendSystem(
+              `Reverted to your last prompt (event ${result.atSeq}). It is back in the input.`,
+            )
+          })
+          .catch((error) =>
+            appendSystem(
+              `Could not undo: ${error instanceof Error ? error.message : String(error)}`,
+            ),
+          )
+        return true
+      }
       case "/skills": {
         const client = clientRef.current
         if (!client?.listSkills) {

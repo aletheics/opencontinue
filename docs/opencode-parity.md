@@ -94,7 +94,9 @@ Legend: **done**, **partial**, **planned**, **out**.
   `POST /v1/sessions/:id/compact` append a durable summary marker that later
   model context replaces older events with.
 - **planned** automatic compaction at a context threshold and context usage.
-- **planned** revert/undo: stage a message boundary and restore the prompt.
+- **done** undo: restore the last user prompt and hide that turn from the
+  transcript snapshot and model context (`/undo`, `session undo`, HTTP).
+  Inline terminal scrollback already printed cannot be retracted.
 - **planned** title generation.
 - **planned** stats (sessions, tokens, cost, tool success).
 - **out** sharing service, pairing, remote machines.
@@ -122,8 +124,8 @@ Legend: **done**, **partial**, **planned**, **out**.
   fullscreen, checkpoints/rewind, stash, usage.
 - **planned** agent picker and status; model picker reads the catalog;
   permission dialog with once/always/reject; todo/context sidebar; session
-  list actions (rename/delete/archive/fork); undo command; `/export`; theme
-  selection; configurable keybinds.
+  list actions (rename/delete/archive/fork); `/export`; theme selection;
+  configurable keybinds.
 
 ### 3.8 CLI
 
@@ -147,9 +149,9 @@ Legend: **done**, **partial**, **planned**, **out**.
 - **done** `PATCH /v1/sessions/:id` (title, archived), `DELETE
   /v1/sessions/:id`, and `?archived=1` listing.
 - **done** `POST /v1/sessions/:id/compact`,
-  `GET /v1/sessions/:id/export`, `POST /v1/sessions/import`, `GET
-  /v1/models`.
-- **planned** revert, stats, config reload.
+  `POST /v1/sessions/:id/revert`, `GET /v1/sessions/:id/export`, `POST
+  /v1/sessions/import`, `GET /v1/models`.
+- **planned** stats, config reload.
 
 ## 4. Delivery order
 
@@ -175,7 +177,7 @@ Each item is one commit-sized slice with tests.
 ### P2 — session management
 
 7. **Rename/delete/archive** with HTTP and CLI (TUI dialog pending).
-8. **Revert/undo** with prompt restore.
+8. **Revert/undo** with prompt restore (done: last visible prompt).
 9. **Export/import formats** and JSONL event import (JSON round trip done).
 
 ### P3 — providers and catalog

@@ -10,6 +10,7 @@ import type {
   AgentsResponse,
   BackgroundTaskSnapshot,
   ModelsResponse,
+  RevertSessionResponse,
   SessionEvent,
   SessionExport,
   SessionSnapshot,
@@ -30,6 +31,7 @@ import {
   mergeAgents,
   PermissionBroker,
   resolveAgent,
+  revertSession as revertStoreSession,
   runAgent,
   runDirectShell,
   skillsPrompt,
@@ -373,6 +375,21 @@ export class LocalSessionClient implements OpenContinueClient {
       store: this.store,
       sessionId,
       provider: this.provider,
+    })
+  }
+
+  async revertSession(
+    sessionId: string,
+    atSeq?: number,
+  ): Promise<RevertSessionResponse> {
+    if (!this.store.get(sessionId)) throw new ClientHttpError(404, "session not found")
+    if (this.activeRuns.has(sessionId)) {
+      throw new ClientHttpError(409, "session is already running")
+    }
+    return revertStoreSession({
+      store: this.store,
+      sessionId,
+      ...(atSeq === undefined ? {} : { atSeq }),
     })
   }
 

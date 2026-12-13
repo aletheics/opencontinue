@@ -11,6 +11,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   { name: "/agent", description: "select an agent (build, plan, or custom)" },
   { name: "/agents", description: "list agents" },
   { name: "/compact", description: "summarize history to free context" },
+  { name: "/undo", description: "restore the last prompt and hide that turn" },
   { name: "/skills", description: "list project and global skills" },
   { name: "/resume", description: "resume a session" },
   { name: "/mode", description: "cycle Plan/Manual/Auto" },

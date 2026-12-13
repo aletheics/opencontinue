@@ -444,6 +444,24 @@ async function importSessionCommand(
   }
 }
 
+async function undoSessionCommand(
+  sessionId: string,
+  options: { url?: string; token?: string },
+): Promise<void> {
+  const client = new HttpSessionClient({
+    baseUrl: options.url ?? "http://127.0.0.1:8787",
+    token: options.token ?? process.env.OPENCONTINUE_SERVER_TOKEN,
+  })
+  try {
+    const result = await client.revertSession(sessionId)
+    console.log(
+      `Reverted to event ${result.atSeq}. Restored prompt:\n\n${result.restored}`,
+    )
+  } finally {
+    client.close()
+  }
+}
+
 async function compactCommand(
   sessionId: string,
   options: { url?: string; token?: string },
@@ -701,6 +719,15 @@ session
         ...sessionCommandOptions(options),
         title,
       }),
+  )
+
+session
+  .command("undo <id>")
+  .description("Restore the last user prompt and hide that turn")
+  .option("--url <url>", "Server URL", "http://127.0.0.1:8787")
+  .option("--token <token>", "Bearer token for the server")
+  .action((id: string, options: { url?: string; token?: string }) =>
+    undoSessionCommand(id, sessionCommandOptions(options)),
   )
 
 session

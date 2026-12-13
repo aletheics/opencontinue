@@ -15,6 +15,7 @@ import {
   PermissionDecisionRequest,
   PermissionMode as PermissionModeSchema,
   ReasoningEffort as ReasoningEffortSchema,
+  RevertSessionRequest,
   RunShellRequest,
   SelectAgentRequest,
   SelectModelRequest,
@@ -50,6 +51,7 @@ import {
   resolveAgent,
   runAgent,
   runDirectShell,
+  revertSession,
   skillsPrompt,
   toPermissionRule,
   type AgentDefinition,
@@ -495,6 +497,33 @@ export function createApp(
       return c.json(
         { error: error instanceof Error ? error.message : String(error) },
         500,
+      )
+    }
+  })
+
+  app.post("/v1/sessions/:id/revert", async (c) => {
+    const sessionId = c.req.param("id")
+    if (!store.get(sessionId)) return c.json({ error: "session not found" }, 404)
+    if (activeRuns.has(sessionId)) {
+      return c.json({ error: "session is already running" }, 409)
+    }
+
+    const body = await c.req.json().catch(() => ({}))
+    const parsed = RevertSessionRequest.safeParse(body)
+    if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400)
+
+    try {
+      return c.json(
+        revertSession({
+          store,
+          sessionId,
+          ...(parsed.data.atSeq === undefined ? {} : { atSeq: parsed.data.atSeq }),
+        }),
+      )
+    } catch (error) {
+      return c.json(
+        { error: error instanceof Error ? error.message : String(error) },
+        400,
       )
     }
   })

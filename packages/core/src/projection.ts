@@ -2,11 +2,35 @@ import type { SessionEvent, SessionMessage, SessionSnapshot, SessionSummary } fr
 
 import type { SessionRecord } from "./types.js"
 
+type RevertEvent = Extract<SessionEvent, { type: "revert.completed" }>
+
+/** The last revert marker, if a turn was undone. */
+export function latestRevert(events: SessionEvent[]): RevertEvent | undefined {
+  for (let index = events.length - 1; index >= 0; index--) {
+    const event = events[index]!
+    if (event.type === "revert.completed") return event
+  }
+  return undefined
+}
+
+/**
+ * Events visible to the transcript and the model. A revert keeps everything
+ * before its boundary and everything after the revert marker, hiding the
+ * restored turn and its outputs.
+ */
+export function visibleEvents(events: SessionEvent[]): SessionEvent[] {
+  const revert = latestRevert(events)
+  if (!revert) return events
+  return events.filter(
+    (event) => event.seq <= revert.uptoSeq || event.seq > revert.seq,
+  )
+}
+
 export function projectMessages(events: SessionEvent[]): SessionMessage[] {
   const messages: SessionMessage[] = []
   const assistants = new Map<string, SessionMessage>()
 
-  for (const event of events) {
+  for (const event of visibleEvents(events)) {
     if (event.type === "message.user") {
       messages.push({ role: "user", text: event.text })
       continue

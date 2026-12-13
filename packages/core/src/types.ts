@@ -30,6 +30,12 @@ export type EventDraft =
       tokensBefore?: number
     }
   | {
+      type: "revert.completed"
+      uptoSeq: number
+      atSeq: number
+      restored: string
+    }
+  | {
       type: "usage"
       runId: string
       inputTokens?: number

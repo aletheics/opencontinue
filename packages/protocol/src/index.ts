@@ -133,6 +133,16 @@ export const SessionEvent = z.discriminatedUnion("type", [
   }),
   z.object({
     ...eventBase,
+    type: z.literal("revert.completed"),
+    /** Keep events at or before this sequence; hide the reverted tail. */
+    uptoSeq: EventSeq,
+    /** Sequence of the user message that was restored to the composer. */
+    atSeq: EventSeq,
+    /** The restored prompt text. */
+    restored: z.string(),
+  }),
+  z.object({
+    ...eventBase,
     type: z.literal("usage"),
     runId: z.string(),
     inputTokens: z.number().int().nonnegative().optional(),
@@ -258,6 +268,19 @@ export const CompactSessionResponse = z.object({
   uptoSeq: EventSeq,
 })
 export type CompactSessionResponse = z.infer<typeof CompactSessionResponse>
+
+export const RevertSessionRequest = z.object({
+  /** Sequence of the user message to restore; defaults to the latest one. */
+  atSeq: EventSeq.optional(),
+})
+export type RevertSessionRequest = z.infer<typeof RevertSessionRequest>
+
+export const RevertSessionResponse = z.object({
+  restored: z.string(),
+  uptoSeq: EventSeq,
+  atSeq: EventSeq,
+})
+export type RevertSessionResponse = z.infer<typeof RevertSessionResponse>
 
 export const AgentsResponse = z.object({
   agents: z.array(AgentSummary),

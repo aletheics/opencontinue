@@ -26,6 +26,11 @@ export {
 export { runDirectShell, type RunDirectShellOptions } from "./direct-shell.js"
 export { latestCompaction, projectHistory } from "./history.js"
 export {
+  revertSession,
+  type RevertResult,
+  type RevertSessionOptions,
+} from "./revert.js"
+export {
   evaluatePermissionRules,
   matchPermissionPattern,
   normalizePermissionMode,

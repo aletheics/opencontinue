@@ -281,6 +281,55 @@ describe("agent API", () => {
     }
   })
 
+  it("reverts the last turn and hides it from the snapshot", async () => {
+    const { app, store, tasks } = setup()
+    try {
+      const created = await app.request("/v1/sessions", {
+        method: "POST",
+        headers,
+        body: "{}",
+      })
+      const session = (await created.json()) as { id: string }
+
+      for (const text of ["hello", "again"]) {
+        await app.request(`/v1/sessions/${session.id}/messages`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ text }),
+        })
+        await vi.waitFor(
+          () =>
+            expect(
+              store
+                .events(session.id)
+                .filter((event) => event.type === "run.completed").length,
+            ).toBe(text === "hello" ? 1 : 2),
+          { timeout: 5_000 },
+        )
+      }
+
+      const reverted = await app.request(`/v1/sessions/${session.id}/revert`, {
+        method: "POST",
+        headers,
+        body: "{}",
+      })
+      expect(reverted.status).toBe(200)
+      expect(await reverted.json()).toMatchObject({ restored: "again" })
+
+      const snapshot = await app.request(`/v1/sessions/${session.id}`, {
+        headers,
+      })
+      expect(await snapshot.json()).toMatchObject({
+        messages: [
+          { role: "user", text: "hello" },
+          { role: "assistant", text: "Echo: hello" },
+        ],
+      })
+    } finally {
+      tasks.close()
+    }
+  })
+
   it("lists discovered skills", async () => {
     const store = new MemorySessionStore()
     const tasks = new BackgroundTaskManager(store)

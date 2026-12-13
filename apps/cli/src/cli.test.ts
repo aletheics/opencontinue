@@ -32,6 +32,7 @@ describe("CLI command registration", () => {
       "export",
       "import",
       "rename",
+      "undo",
       "compact",
       "archive",
       "unarchive",
