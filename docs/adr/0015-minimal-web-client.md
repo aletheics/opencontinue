@@ -1,6 +1,6 @@
 # 0015 — Minimal web client
 
-- Status: accepted
+- Status: superseded by [0018](0018-tui-first-opencode-parity.md)
 - Date: 2026-11-23
 - Milestone: M5
 

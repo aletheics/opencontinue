@@ -29,21 +29,25 @@
 2. [x] `opencontinue check --base <ref> --format json --patch`.
 3. [x] `--fix`, `--fail-fast`, and non-zero exit codes.
 4. [x] Pull-request workflow and repo-hosted action with PR comments.
-5. [ ] A Checks view in the CLI and web client.
+5. [ ] A Checks view in the CLI.
 
-## 0.3 — continuity
+## 0.3 — OpenCode parity
 
-1. Cross-client session resume (CLI ↔ web ↔ CI).
-2. Session export/import and shareable local links.
-3. Worktree snapshots and rollback.
-4. A local trace/cost viewer.
+The detailed gap analysis and delivery order live in
+[opencode-parity.md](opencode-parity.md). The browser client was removed in
+favor of a TUI-first product.
+
+1. Config and agents, permission rules.
+2. Tool parity: patch, webfetch, question.
+3. Session management: rename, delete, archive, compaction, revert.
+4. Provider/model catalog and reasoning variants.
+5. MCP, skills, subagents, commands, plugins.
+6. TUI depth: pickers, permission replies, sidebar, keybinds, themes.
 
 ## Later
 
-- web client
 - desktop shell (Electron first)
 - VS Code client
-- plugin API with capability tokens
 - WASM plugin sandbox
 - hosted team features (commercial)
 

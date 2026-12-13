@@ -1,6 +1,6 @@
 # OpenContinue Blueprint
 
-Status: living document · Version: 0.1 · Updated: 2026-11-22
+Status: living document · Version: 0.2 · Updated: 2026-12-13
 
 This is the canonical plan. Change it by pull request: one milestone or decision per PR. Details belong in [docs/adr](docs/adr).
 
@@ -21,7 +21,7 @@ Non-goals for 0.x: autocomplete, codebase-wide semantic indexing, plugin marketp
 ## 2. Architecture
 
 ```
-CLI / TUI / Web / Desktop / VS Code / CI
+CLI / TUI / Desktop / VS Code / CI
                   │
           OpenAPI + SSE
                   │
@@ -84,9 +84,9 @@ Rules:
 | M2 | done | Tools and capability permissions | Model edits files, shell is gated |
 | M3 | done | SQLite persistence and recovery | Kill the server mid-run, restart, resume |
 | M4 | done | Checks, worktree, GitHub Action | One check runs locally and in CI identically |
-| M5 | in progress | TUI and web client | Same session continues in two clients |
+| M5 | in progress | TUI and OpenCode parity | Agent, tool, and session parity; TUI is the primary client |
 | M6 | planned | Desktop and VS Code | Thin clients over the same API |
-| M7 | planned | Plugin API and sandbox | Third-party tool without core changes |
+| M7 | planned | MCP, skills, subagents, plugins | Third-party tool without core changes |
 | M8 | planned | Team and commercial features | Paid design partners |
 
 ### M3 — persistence and recovery (done)
@@ -106,7 +106,13 @@ Rules:
 - Pull-request workflow and repo-hosted action that posts a comment and gates the job.
 - Out of scope: hosted dashboard and automatic PR comments.
 
-### M5 — clients (in progress)
+### M5 — clients and OpenCode parity (in progress)
+
+Direction: the browser client is removed. The terminal is the primary product,
+and the feature surface follows OpenCode: agents, rule-based permissions, a
+provider/model catalog, the core tool set, session management, compaction,
+revert, MCP, skills, and subagents. The working gap analysis and delivery order
+live in [docs/opencode-parity.md](docs/opencode-parity.md).
 
 - [x] TUI: API key entry, model selection, streaming chat, permission prompts.
 - [x] TUI: OpenContinue inline transcript (`◈ OpenContinue` startup header with tagline, model/provider/workspace rows, and ready line; `›` prompt, `↳ Tool(args)`, `⎿` output, Braille spinner, `✓ Completed` / `× Failed`, `◈ Confirm` / `◎ Plan` / `⟳ Auto` mode line), scrollback via Ink `Static`, `ctrl+o` expanded transcript, keybindings, filterable slash menu, diffs, usage, type-to-filter pickers, markdown-style assistant output, session resume picker, permission card with preview diffs, cursor-aware multi-line input, queued messages, `ctrl+r` history search, `@file` completion, workspace/git status line.
@@ -115,8 +121,8 @@ Rules:
 - [x] Client/server e2e: real server + client + echo provider creates, streams, and lists a session; abort is covered over both transports.
 - [x] `opencontinue doctor`: Node, workspace, git, config, auth, provider, sessions, optional server/network checks.
 - [x] TUI uses the client contract through `LocalSessionClient`, with `--url` selecting `HttpSessionClient`.
-- [x] Minimal web client (`apps/web`): token gate, session list, live SSE transcript, reconnect/replay, read-only.
-- Out of scope: full IDE features, composer/permission interaction in the web client (Web 2).
+- [x] Browser client removed; the TUI owns the interactive surface.
+- Out of scope: full IDE features and browser clients.
 
 ## 5. Updating this blueprint
 

@@ -1,0 +1,191 @@
+# OpenCode parity plan
+
+Status: accepted · Date: 2026-12-13
+
+The project now follows OpenCode's feature and UX model. The browser client is
+removed; the terminal is the primary product. This file is the working gap
+analysis and delivery order. [BLUEPRINT.md](../BLUEPRINT.md) remains the
+canonical milestone ladder.
+
+Reference checkout: the local, read-only OpenCode tree under `opencode-dev/`
+(gitignored). OpenCode is MIT; adapted code keeps attribution in `NOTICE`.
+
+## 1. Principles
+
+1. **Feature parity, not a literal port.** OpenCode v2 is an Effect + OpenTUI
+   codebase. OpenContinue stays plain TypeScript + Ink and keeps its
+   event-sourced store. We copy behavior, contracts, and data shapes, never the
+   Effect runtime.
+2. **TUI first.** Every slice must be usable from `opencontinue` before it is
+   exposed over HTTP.
+3. **Event contract stays append-only.** New behavior adds events and
+   projections; existing event names are never reused.
+4. **Small, tested slices.** One vertical slice per commit with tests and docs.
+
+## 2. Architecture comparison
+
+| Concern | OpenCode | OpenContinue today | Target |
+|---|---|---|---|
+| Wire/event model | Durable + ephemeral session events | Durable `SessionEvent` log | Keep; extend with message-part events |
+| Messages | User/assistant/tool/shell/idle/compaction messages with content parts | Flat text deltas + tool events | Message parts: text, reasoning, tool, compaction |
+| Agent runtime | `session/runner` with step loop, inbox, retry, compaction | single `runAgent` loop | Agent registry, configurable steps, retry, compaction |
+| Providers | `packages/ai` protocol SDK + models.dev catalog | OpenAI-compatible + Anthropic | Provider catalog, model metadata, variants |
+| Tools | 30+ built-ins incl. subagent, patch, webfetch, websearch, question | 7 built-ins | Grow to OpenCode's core set |
+| Permissions | Rule sets (`action/resource/effect`), per-agent, saved allows | mode + tool allow/ask/deny | Rule sets with wildcard resources |
+| Config | `opencode.jsonc`, global/project/managed, agents, providers, MCP, plugins | `~/.opencontinue/config.json` + `.opencontinue/opencontinue.json` | OpenCode-style keys, backward compatible |
+| Sessions | fork, revert, compaction, export/import, search, stats | fork, export/import | Add rename/delete/archive/revert/compact/stats |
+| MCP | stdio/SSE/HTTP + OAuth | none | MCP client + tool namespace |
+| Plugins | local/package plugins with hooks | none | Deferred |
+| LSP | config + events only (no runtime) | none | Deferred |
+| TUI | SolidJS + OpenTUI, routes/dialogs/keybinds/themes | Ink, custom editorial renderer | Add agent/model pickers, dialogs, keybinds |
+| Web/desktop | web UI, desktop app, sharing service | web client (removed) | Out of scope |
+
+## 3. Feature inventory
+
+Legend: **done**, **partial**, **planned**, **out**.
+
+### 3.1 Agents and models
+
+- **partial** one implicit agent; model chosen globally.
+- **planned** `build` and `plan` primary agents; config-defined agents;
+  per-agent model, prompt, steps, permissions, hidden and mode
+  (`primary`/`subagent`/`all`).
+- **planned** model catalog with provider, model id, context limit, cost,
+  reasoning variants; `provider/model#variant` references.
+- **planned** agent and model selection stored per session.
+
+### 3.2 Tools
+
+| Tool | Status | Notes |
+|---|---|---|
+| read | done | file/dir, line numbers, offset/limit |
+| write | done | diff preview |
+| edit | done | unique match, replaceAll, CRLF handling |
+| glob | done | |
+| grep | done | |
+| shell (bash) | done | foreground, background, timeout |
+| todo | done | TUI task panel |
+| patch | planned | multi-file add/update/delete |
+| webfetch | planned | http(s), markdown/text, permissions per site |
+| websearch | planned | provider-backed search |
+| question | planned | structured user questions |
+| subagent | planned | child sessions, background report |
+| skill | planned | skill discovery and activation |
+| wait / cancel | planned | background job control |
+| session search / meta | out for now | later |
+
+### 3.3 Permissions
+
+- **partial** mode (`plan`/`confirm`/`auto`) + tool allow/ask/deny.
+- **planned** rule sets `{action, resource, effect}` with wildcard matching and
+  last-match-wins; per-agent and per-session rules; saved "always" approvals
+  scoped to the project; reject with feedback; URL-site scoping for webfetch;
+  command-pattern scoping for shell.
+- **planned** permission dialog replies `once` / `always` / `reject`.
+
+### 3.4 Sessions
+
+- **done** create, list, resume, fork, export/import, event replay.
+- **planned** rename, delete, archive/unarchive.
+- **planned** compaction (manual + auto) and context usage.
+- **planned** revert/undo: stage a message boundary and restore the prompt.
+- **planned** title generation.
+- **planned** stats (sessions, tokens, cost, tool success).
+- **out** sharing service, pairing, remote machines.
+
+### 3.5 Config and project context
+
+- **partial** global provider config, project permissions/instructions.
+- **planned** OpenCode-style keys: `model`, `agent`, `agents`, `permissions`
+  rule arrays, `instructions` globs, `commands`, `skills`, `providers`, `mcp`,
+  `compaction`, `share` (ignored), `lsp` (parsed, unused).
+- **planned** JSONC parsing and `{env:VAR}` / `{file:path}` substitution.
+- **planned** continue reading legacy `permissions: {mode, allow, ask, deny}`.
+
+### 3.6 Providers
+
+- **partial** OpenAI-compatible, Anthropic, Ollama, echo.
+- **planned** provider registry with env vars and auth per provider; model
+  metadata (context, output, cost, capabilities, reasoning variants);
+  `listModels` from the provider; model fallback and error classification.
+- **out** OAuth logins, AWS Bedrock, media generation.
+
+### 3.7 TUI
+
+- **done** editorial transcript, streaming, permissions, pickers, slash menu,
+  history search, `@file`, background tasks, direct shell, diff viewer,
+  fullscreen, checkpoints/rewind, stash, usage.
+- **planned** agent picker and status; model picker reads the catalog;
+  permission dialog with once/always/reject; todo/context sidebar; session
+  list actions (rename/delete/archive/fork); compaction and undo commands;
+  `/export`; theme selection; configurable keybinds.
+
+### 3.8 CLI
+
+- **done** TUI, headless run, serve, sessions, checks, doctor, import, setup,
+  config.
+- **planned** `run` flags `--agent`, `--model`, `--session`, `--continue`,
+  `--fork`, `--file`, `--format json`.
+- **planned** `models`, `agent list`, `session list/delete/export/import`,
+  `stats`, `mcp`, `auth`.
+- **out** `upgrade`, `service`, `machine`, `pair`, `acp`.
+
+### 3.9 Server API
+
+- **done** sessions CRUD-lite, messages, shell, abort, permissions, tasks,
+  workspace files, SSE replay.
+- **planned** agents, models, session rename/delete/archive, compaction,
+  revert, stats, config reload.
+
+## 4. Delivery order
+
+Each item is one commit-sized slice with tests.
+
+### P0 — foundations
+
+1. **Config and agents.** OpenCode-style project config, agent registry
+   (`build`, `plan`, custom), per-agent system prompt/steps/model, legacy
+   permission migration.
+2. **Permission rules.** `{action, resource, effect}` evaluation, wildcard
+   patterns, saved always-allow, reject feedback.
+3. **Session selection events.** Agent/model selection persisted as events.
+
+### P1 — core tools and runtime
+
+4. **Tool improvements.** `patch`, `webfetch`, `question`.
+5. **Step limits and retry.** Configurable `steps`, retry classification,
+   `session.retry` events.
+6. **Compaction.** Manual `/compact`, auto threshold, summary message.
+
+### P2 — session management
+
+7. **Rename/delete/archive** with TUI and HTTP.
+8. **Revert/undo** with prompt restore.
+9. **Export/import formats** and JSONL event import.
+
+### P3 — providers and catalog
+
+10. **Model catalog.** Bundled provider/model metadata, `provider/model`
+    parsing, per-provider env/auth, list models over HTTP.
+11. **Reasoning variants** and cost/token accounting per step.
+
+### P4 — extensibility
+
+12. **MCP client** (stdio first) and namespaced tools.
+13. **Skills** discovery and activation.
+14. **Subagent** tool with child sessions.
+15. **Commands** from config/markdown with `$ARGUMENTS`.
+16. **Plugin hooks** (local packages only).
+
+### P5 — TUI depth
+
+17. Agent/model pickers, permission once/always/reject, context sidebar.
+18. Session list actions, undo, export, themes, configurable keybinds.
+
+## 5. Non-goals
+
+- Browser client, desktop app, sharing service, remote machines/pairing.
+- Cloud accounts, billing, team features.
+- OAuth provider logins, media generation, voice/realtime.
+- Literal Effect/OpenTUI port; Code Mode script execution.
+- LSP runtime until the config/event contract is stable.

@@ -58,7 +58,7 @@ apps/cli ──> packages/tui ──> packages/client ──> packages/protocol
 
 ### One server, many clients
 
-The server owns state. Clients are thin. CLI, web, desktop, IDE, and CI all speak the same HTTP/SSE contract. A client never owns the canonical transcript.
+The server owns state. Clients are thin. CLI, TUI, desktop, IDE, and CI all speak the same HTTP/SSE contract. A client never owns the canonical transcript.
 
 ### Protocol first
 
@@ -69,7 +69,7 @@ Public shapes live in `packages/protocol` as Zod schemas. The HTTP API will be d
 - Node.js 22+ and TypeScript strict
 - Hono for HTTP
 - SQLite via built-in `node:sqlite`; no native dependency
-- React for web and desktop UI
+- Ink/React for the terminal UI; React for a future desktop UI
 - Electron for desktop v1; Tauri is a possible later "lite" build
 - Rust only for narrow native components if measurements justify it
 
@@ -92,7 +92,6 @@ Checks reuse the same session event stream as chat, so a check can be inspected,
 
 Desktop is not part of the 0.1 critical path. When it lands:
 
-- the web UI is the source of truth
 - the desktop shell is replaceable (Electron first)
 - the local server remains the only state owner
 
