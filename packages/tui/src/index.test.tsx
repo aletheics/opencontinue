@@ -990,6 +990,61 @@ describe("TUI", () => {
     }
   }, 20000)
 
+  it("renames, archives, and deletes a session from the list", async () => {
+    const seed = createSessionStore({ workspace: home })
+    const previous = seed.create("Seed title")
+    seed.append(previous.id, { type: "message.user", text: "seed work" })
+    seed.close()
+
+    const { server, url } = await fakeProvider()
+    saveProviderConfig({ provider: "openai", baseUrl: url, model: "gpt-6.2" })
+    saveAuthConfig({ keys: { openai: "test" } })
+
+    const { stdin, lastFrame, frames, unmount } = render(
+      <App options={{ readonly: true }} />,
+    )
+
+    try {
+      await ready(lastFrame)
+      stdin.write("/resume")
+      await vi.waitFor(() => expect(lastFrame()).toContain("> /resume"))
+      stdin.write("\r")
+      await vi.waitFor(() => expect(lastFrame()).toContain("Resume a session"))
+
+      stdin.write("seed")
+      await vi.waitFor(() => expect(lastFrame()).toContain("/seed/"))
+
+      stdin.write("\u0012")
+      await vi.waitFor(() => expect(lastFrame()).toContain("Rename session"))
+      stdin.write(" v2")
+      stdin.write("\r")
+      await vi.waitFor(() =>
+        expect(output(frames)).toContain("Renamed session to “Seed title v2”."),
+      )
+      await vi.waitFor(() => expect(lastFrame()).toContain("Seed title v2"))
+
+      stdin.write("\u0005")
+      await vi.waitFor(() =>
+        expect(output(frames)).toContain("Archived session Seed title"),
+      )
+
+      stdin.write("\u0001")
+      await vi.waitFor(() =>
+        expect(lastFrame()).toContain("Seed title v2 — archived"),
+      )
+
+      stdin.write("\u0004")
+      await vi.waitFor(() => expect(lastFrame()).toContain("Press ctrl+d again"))
+      stdin.write("\u0004")
+      await vi.waitFor(() =>
+        expect(output(frames)).toContain("Deleted session Seed title v2."),
+      )
+    } finally {
+      unmount()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  }, 20000)
+
   it("labels generic sessions from their first message", async () => {
     const seed = createSessionStore({ workspace: home })
     const previous = seed.create()

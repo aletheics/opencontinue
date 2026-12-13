@@ -225,6 +225,19 @@ export function App({ options }: { options: TuiOptions }) {
   const [sessionLabels, setSessionLabels] = useState<Record<string, string>>({})
   const [sessionIndex, setSessionIndex] = useState(0)
   const [sessionQuery, setSessionQuery] = useState("")
+  const [sessionAll, setSessionAll] = useState(false)
+  const [renameSession, setRenameSession] = useState<{
+    id: string
+    value: string
+    cursor: number
+  } | null>(null)
+  const [deleteArmed, setDeleteArmed] = useState<string | null>(null)
+  // The rename buffer lives in a ref as well so Enter immediately after typing
+  // cannot submit a stale state value.
+  const renameRef = useRef<{ id: string; value: string } | null>(null)
+  // Only the newest session-list request may commit, so archive/view toggles
+  // cannot be overwritten by an earlier in-flight refresh.
+  const sessionLoadRef = useRef(0)
   const [rewindList, setRewindList] = useState<Checkpoint[]>([])
   const [checkpointIndex, setCheckpointIndex] = useState(0)
   const [diffFiles, setDiffFiles] = useState<DiffFile[]>([])
@@ -1118,6 +1131,32 @@ export function App({ options }: { options: TuiOptions }) {
     })
   }
 
+  const loadSessionList = (includeArchived: boolean) => {
+    const client = clientRef.current
+    if (!client) return
+    const request = ++sessionLoadRef.current
+    void (async () => {
+      const list = [
+        ...(await client.listSessions({ includeArchived })),
+      ].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+      const labels = await Promise.all(
+        list.map(async (item) => {
+          try {
+            return [item.id, sessionLabel(await client.getSession(item.id), item)] as const
+          } catch {
+            return [item.id, item.title] as const
+          }
+        }),
+      )
+      if (request !== sessionLoadRef.current) return
+      setSessions(list)
+      setSessionLabels(Object.fromEntries(labels))
+      setSessionIndex(0)
+    })().catch((error) => {
+      appendSystem(`Could not list sessions: ${error instanceof Error ? error.message : String(error)}`)
+    })
+  }
+
   const openSessions = () => {
     const client = clientRef.current
     if (!client) return
@@ -1128,28 +1167,96 @@ export function App({ options }: { options: TuiOptions }) {
     setBusy(false)
     setRunStartedAt(null)
     runStartedRef.current = null
+    setRenameSession(null)
+    renameRef.current = null
+    setDeleteArmed(null)
 
-    void (async () => {
-      const list = [...(await client.listSessions())].sort((left, right) =>
-        right.updatedAt.localeCompare(left.updatedAt),
+    loadSessionList(sessionAll)
+    setSessionQuery("")
+    setScreen("sessions")
+  }
+
+  const submitSessionRename = () => {
+    const current = renameRef.current
+    if (!current) return
+    const title = current.value.trim()
+    if (!title) return
+    const client = clientRef.current
+    renameRef.current = null
+    setRenameSession(null)
+    if (!client?.renameSession) {
+      appendSystem("Renaming is not available in this transport.")
+      return
+    }
+    void client
+      .renameSession(current.id, title)
+      .then(() => {
+        setSessionLabels((labels) => ({ ...labels, [current.id]: title }))
+        appendSystem(`Renamed session to “${title}”.`)
+      })
+      .catch((error) =>
+        appendSystem(
+          `Could not rename session: ${error instanceof Error ? error.message : String(error)}`,
+        ),
       )
-      const labels = await Promise.all(
-        list.map(async (item) => {
-          try {
-            return [item.id, sessionLabel(await client.getSession(item.id), item)] as const
-          } catch {
-            return [item.id, item.title] as const
-          }
-        }),
+  }
+
+  const deleteSelectedSession = () => {
+    const chosen = filteredSessions[sessionIndex]
+    const client = clientRef.current
+    if (!chosen || !client) return
+    if (deleteArmed !== chosen.id) {
+      setDeleteArmed(chosen.id)
+      return
+    }
+    setDeleteArmed(null)
+    if (!client.deleteSession) {
+      appendSystem("Deleting is not available in this transport.")
+      return
+    }
+    const deletingCurrent = sessionRef.current === chosen.id
+    void client
+      .deleteSession(chosen.id)
+      .then(() => {
+        appendSystem(`Deleted session ${chosen.title}.`)
+        if (deletingCurrent) clearSession()
+        else loadSessionList(sessionAll)
+      })
+      .catch((error) =>
+        appendSystem(
+          `Could not delete session: ${error instanceof Error ? error.message : String(error)}`,
+        ),
       )
-      setSessions(list)
-      setSessionLabels(Object.fromEntries(labels))
-      setSessionQuery("")
-      setSessionIndex(0)
-      setScreen("sessions")
-    })().catch((error) => {
-      appendSystem(`Could not list sessions: ${error instanceof Error ? error.message : String(error)}`)
-    })
+  }
+
+  const archiveSelectedSession = () => {
+    const chosen = filteredSessions[sessionIndex]
+    const client = clientRef.current
+    if (!chosen || !client?.archiveSession) {
+      appendSystem("Archiving is not available in this transport.")
+      return
+    }
+    void client
+      .archiveSession(chosen.id, chosen.archived !== true)
+      .then(() => {
+        appendSystem(
+          chosen.archived
+            ? `Restored session ${chosen.title}.`
+            : `Archived session ${chosen.title}.`,
+        )
+        loadSessionList(sessionAll)
+      })
+      .catch((error) =>
+        appendSystem(
+          `Could not archive session: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+      )
+  }
+
+  const toggleSessionArchiveView = () => {
+    const next = !sessionAll
+    setSessionAll(next)
+    loadSessionList(next)
   }
 
   const openRewind = () => {
@@ -2151,8 +2258,67 @@ export function App({ options }: { options: TuiOptions }) {
     }
 
     if (screen === "sessions") {
+      if (renameRef.current) {
+        if (key.escape) {
+          renameRef.current = null
+          setRenameSession(null)
+        } else if (key.return) {
+          submitSessionRename()
+        } else if (key.backspace || key.delete) {
+          if (renameRef.current) {
+            renameRef.current = {
+              ...renameRef.current,
+              value: renameRef.current.value.slice(0, -1),
+            }
+            const next = renameRef.current
+            setRenameSession({
+              id: next.id,
+              value: next.value,
+              cursor: next.value.length,
+            })
+          }
+        } else if (isPrintableInput(character, key)) {
+          if (renameRef.current) {
+            renameRef.current = {
+              ...renameRef.current,
+              value: renameRef.current.value + character,
+            }
+            const next = renameRef.current
+            setRenameSession({
+              id: next.id,
+              value: next.value,
+              cursor: next.value.length,
+            })
+          }
+        }
+        return
+      }
+      if (key.ctrl && character === "a") {
+        toggleSessionArchiveView()
+        return
+      }
+      if (key.ctrl && character === "r") {
+        const chosen = filteredSessions[sessionIndex]
+        if (chosen) {
+          const value = sessionLabels[chosen.id] ?? chosen.title
+          renameRef.current = { id: chosen.id, value }
+          setRenameSession({ id: chosen.id, value, cursor: value.length })
+          setDeleteArmed(null)
+        }
+        return
+      }
+      if (key.ctrl && character === "d") {
+        deleteSelectedSession()
+        return
+      }
+      if (key.ctrl && character === "e") {
+        archiveSelectedSession()
+        return
+      }
       if (key.escape) {
-        if (sessionQuery) {
+        if (deleteArmed) {
+          setDeleteArmed(null)
+        } else if (sessionQuery) {
           setSessionQuery("")
           setSessionIndex(0)
         } else {
@@ -2163,15 +2329,18 @@ export function App({ options }: { options: TuiOptions }) {
         setSessionIndex(0)
       } else if (key.upArrow) {
         setSessionIndex((index) => Math.max(0, index - 1))
+        setDeleteArmed(null)
       } else if (key.downArrow) {
         setSessionIndex((index) =>
           Math.max(0, Math.min(filteredSessions.length - 1, index + 1)),
         )
+        setDeleteArmed(null)
       } else if (key.return) {
         chooseSession()
       } else if (isPrintableInput(character, key)) {
         setSessionQuery((query) => query + character)
         setSessionIndex(0)
+        setDeleteArmed(null)
       }
       return
     }
@@ -2578,18 +2747,41 @@ export function App({ options }: { options: TuiOptions }) {
     }
 
     if (screen === "sessions") {
+      const selected = filteredSessions[sessionIndex]
       return (
-        <Picker
-          header={`Resume a session${sessionQuery ? ` · /${sessionQuery}/` : ""} (${sessionIndex + 1}/${filteredSessions.length})`}
-          items={filteredSessions.map((item) => ({
-            key: item.id,
-            label: sessionLabels[item.id] ?? item.title,
-            note: `${item.id === sessionRef.current ? "current · " : ""}${item.id.slice(0, 8)} · ${item.lastSeq} events`,
-          }))}
-          selectedIndex={sessionIndex}
-          windowSize={pickerWindow}
-          emptyText={sessionQuery ? `No sessions match “${sessionQuery}”` : "No sessions yet."}
-        />
+        <>
+          {renameSession ? (
+            <Box paddingX={2} marginBottom={1}>
+              <Text color={theme.assistant} wrap="truncate">
+                Rename session &gt; {renameSession.value}
+                <Text inverse> </Text>
+              </Text>
+            </Box>
+          ) : null}
+          <Picker
+            header={`Resume a session${sessionQuery ? ` · /${sessionQuery}/` : ""} (${sessionIndex + 1}/${filteredSessions.length})`}
+            items={filteredSessions.map((item) => ({
+              key: item.id,
+              label: sessionLabels[item.id] ?? item.title,
+              note: `${item.archived ? "archived · " : ""}${item.id === sessionRef.current ? "current · " : ""}${item.id.slice(0, 8)} · ${item.lastSeq} events`,
+            }))}
+            selectedIndex={sessionIndex}
+            windowSize={pickerWindow}
+            emptyText={sessionQuery ? `No sessions match “${sessionQuery}”` : "No sessions yet."}
+          />
+          <Box flexDirection="column" paddingX={2} marginTop={1}>
+            <Text dimColor wrap="truncate">
+              ctrl+r rename · ctrl+d delete · ctrl+e archive · ctrl+a{" "}
+              {sessionAll ? "hide" : "show"} archived · Enter resume
+            </Text>
+            {deleteArmed && selected?.id === deleteArmed ? (
+              <Text color={theme.danger} wrap="truncate">
+                Press ctrl+d again to delete “
+                {sessionLabels[selected.id] ?? selected.title}”.
+              </Text>
+            ) : null}
+          </Box>
+        </>
       )
     }
 

@@ -91,7 +91,9 @@ Legend: **done**, **partial**, **planned**, **out**.
 - **done** create, list, resume, fork, export/import (store, HTTP, CLI), event
   replay.
 - **done** rename, delete, archive/unarchive (store, HTTP, CLI).
-- **planned** TUI session actions and live rename notifications.
+- **done** TUI session actions in `/resume`: rename (`ctrl+r`), delete
+  (`ctrl+d` twice), archive/restore (`ctrl+e`), show/hide archived
+  (`ctrl+a`); stale list loads are ignored.
 - **done** manual compaction: `/compact`, `opencontinue compact <id>`, and
   `POST /v1/sessions/:id/compact` append a durable summary marker that later
   model context replaces older events with.
@@ -128,8 +130,8 @@ Legend: **done**, **partial**, **planned**, **out**.
   thought blocks (`Thought for Ns`, ctrl+o expands), and status strip.
 - **planned** agent picker and status; model picker reads the catalog;
   permission dialog with once/always/reject; todo/context sidebar; session
-  list actions (rename/delete/archive/fork); `/export`; theme selection;
-  configurable keybinds.
+  fork in the session list; `/export`; theme selection; configurable
+  keybinds.
 
 ### 3.8 CLI
 
@@ -203,7 +205,7 @@ Each item is one commit-sized slice with tests.
 ### P5 — TUI depth
 
 17. Agent/model pickers, permission once/always/reject, context sidebar.
-18. Session list actions, undo, export, themes, configurable keybinds.
+18. Session list actions (done), export, themes, configurable keybinds.
 
 ## 5. Non-goals
 
